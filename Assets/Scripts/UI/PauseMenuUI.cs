@@ -4,26 +4,14 @@ using TMPro;
 
 /// <summary>
 /// PauseMenuUI - In-game pause menu overlay.
-/// Handles: Resume | Settings | Credits | Quit to Main Menu | Quit to Desktop
-/// Plus a shared ConfirmQuit dialog for both quit options.
+/// Press Escape to open/close.
 ///
-/// HIERARCHY (add as overlay in Game scene):
-///   PauseMenu (UIAnimator, CanvasGroup)
-///   └─ DimBackground (Image, semi-transparent black)
-///   └─ MenuPanel
-///      └─ GameTitle (TextMeshPro)
-///      └─ BtnResume
-///      └─ BtnSettings
-///      └─ BtnQuitToMenu
-///      └─ BtnQuitToDesktop
-///   └─ ConfirmQuitPanel (UIAnimator)
-///      └─ ConfirmMessageText
-///      └─ BtnConfirmYes
-///      └─ BtnConfirmNo
-///
-/// INPUT: Press Escape to open/close. Works with new Input System too.
+/// PENTING: GameObject PauseMenu harus SELALU ACTIVE di scene
+/// supaya Update() bisa mendeteksi input Escape.
+/// Visibilitas dikontrol lewat CanvasGroup, bukan SetActive.
 /// </summary>
 [RequireComponent(typeof(UIAnimator))]
+[RequireComponent(typeof(CanvasGroup))]
 public class PauseMenuUI : MonoBehaviour
 {
     [Header("Main Buttons")]
@@ -34,10 +22,10 @@ public class PauseMenuUI : MonoBehaviour
     public Button BtnQuitToDesktop;
 
     [Header("Confirm Quit Subpanel")]
-    public UIAnimator ConfirmQuitPanel;
+    public UIAnimator      ConfirmQuitPanel;
     public TextMeshProUGUI ConfirmMessageText;
-    public Button BtnConfirmYes;
-    public Button BtnConfirmNo;
+    public Button          BtnConfirmYes;
+    public Button          BtnConfirmNo;
 
     [Header("Settings & Credits")]
     public SettingsUI SettingsPanel;
@@ -47,48 +35,65 @@ public class PauseMenuUI : MonoBehaviour
     public AudioClip OpenSFX;
     public AudioClip CloseSFX;
     public AudioClip ClickSFX;
-    public AudioClip HoverSFX;
 
-    private UIAnimator _animator;
-    private bool _isPaused = false;
+    private UIAnimator   _animator;
+    private CanvasGroup  _cg;
+    private bool         _isPaused;
+    private bool         _initialized;
+    private bool         _listenersWired;
+
     private enum QuitTarget { Desktop, MainMenu }
     private QuitTarget _pendingQuit;
 
-    void Awake()
+    // ── Init ──────────────────────────────────────────────────────────────────
+    void Awake() => EnsureInit();
+    void Start()  => EnsureInit();
+
+    private void EnsureInit()
     {
+        if (_initialized) return;
+        _initialized = true;
+
         _animator = GetComponent<UIAnimator>();
-        _animator.HideImmediate();
+        _cg       = GetComponent<CanvasGroup>();
+
+        // Sembunyikan via CanvasGroup — TIDAK SetActive(false)
+        // supaya Update() tetap berjalan untuk deteksi Escape
+        SetVisible(false);
+
+        ConfirmQuitPanel?.HideImmediate();
+
+        EnsureListeners();
     }
 
-    void Start()
+    private void EnsureListeners()
     {
-        // Wire main buttons
+        if (_listenersWired) return;
+        _listenersWired = true;
+
         BtnResume?.onClick.AddListener(OnResume);
         BtnSettings?.onClick.AddListener(OnSettings);
         BtnCredits?.onClick.AddListener(OnCredits);
         BtnQuitToMenu?.onClick.AddListener(OnQuitToMenu);
         BtnQuitToDesktop?.onClick.AddListener(OnQuitToDesktop);
-
-        // Wire confirm dialog
         BtnConfirmYes?.onClick.AddListener(OnConfirmQuit);
         BtnConfirmNo?.onClick.AddListener(OnCancelQuit);
-
-        // Hide confirm panel
-        ConfirmQuitPanel?.HideImmediate();
-
-        // Wire settings back
-        if (SettingsPanel != null)
-            SettingsPanel.GetComponent<UIAnimator>()?.HideImmediate();
-        if (CreditsPanel != null)
-            CreditsPanel.GetComponent<UIAnimator>()?.HideImmediate();
     }
 
+    // ── Update: Escape Key ────────────────────────────────────────────────────
     void Update()
     {
         if (Input.GetKeyDown(KeyCode.Escape))
-        {
             TogglePause();
-        }
+    }
+
+    // ── Visibility Helper (tidak pakai SetActive) ─────────────────────────────
+    private void SetVisible(bool visible)
+    {
+        if (_cg == null) return;
+        _cg.alpha          = visible ? 1f : 0f;
+        _cg.interactable   = visible;
+        _cg.blocksRaycasts = visible;
     }
 
     // ── Pause / Resume ────────────────────────────────────────────────────────
@@ -104,23 +109,55 @@ public class PauseMenuUI : MonoBehaviour
         _isPaused = true;
         GameManager.Instance?.PauseGame();
         AudioManager.Instance?.PlayUI(OpenSFX);
-        _animator.Show();
+
+        // Langsung tampil via CanvasGroup tanpa SetActive
+        _cg.interactable   = false;
+        _cg.blocksRaycasts = false;
+        StartCoroutine(FadeIn());
     }
 
     public void ClosePause()
     {
         if (!_isPaused) return;
         _isPaused = false;
-        ConfirmQuitPanel?.Hide();
-
-        if (SettingsPanel != null)
-            SettingsPanel.GetComponent<UIAnimator>()?.Hide();
-
-        _animator.Hide(() =>
-        {
-            GameManager.Instance?.ResumeGame();
-        });
         AudioManager.Instance?.PlayUI(CloseSFX);
+        ConfirmQuitPanel?.Hide();
+        SettingsPanel?.Close();
+        CreditsPanel?.Close();
+        StartCoroutine(FadeOut(() => GameManager.Instance?.ResumeGame()));
+    }
+
+    // ── Fade Coroutines (unscaled — tetap jalan saat timeScale = 0) ──────────
+    private System.Collections.IEnumerator FadeIn()
+    {
+        float duration = 0.25f;
+        float t = 0f;
+        _cg.alpha = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            _cg.alpha = Mathf.Clamp01(t / duration);
+            yield return null;
+        }
+        _cg.alpha          = 1f;
+        _cg.interactable   = true;
+        _cg.blocksRaycasts = true;
+    }
+
+    private System.Collections.IEnumerator FadeOut(System.Action onDone = null)
+    {
+        _cg.interactable   = false;
+        _cg.blocksRaycasts = false;
+        float duration = 0.2f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            _cg.alpha = Mathf.Clamp01(1f - t / duration);
+            yield return null;
+        }
+        _cg.alpha = 0f;
+        onDone?.Invoke();
     }
 
     // ── Button Handlers ───────────────────────────────────────────────────────
@@ -133,19 +170,13 @@ public class PauseMenuUI : MonoBehaviour
     private void OnSettings()
     {
         PlayClick();
-        if (SettingsPanel != null)
-        {
-            SettingsPanel.Open(onClose: null);
-        }
+        SettingsPanel?.Open();
     }
 
     private void OnCredits()
     {
         PlayClick();
-        if (CreditsPanel != null)
-        {
-            CreditsPanel.Open(onClose: null);
-        }
+        CreditsPanel?.Open();
     }
 
     private void OnQuitToMenu()
@@ -171,15 +202,10 @@ public class PauseMenuUI : MonoBehaviour
         PlayClick();
         Time.timeScale = 1f;
         _isPaused = false;
-
         switch (_pendingQuit)
         {
-            case QuitTarget.MainMenu:
-                GameManager.Instance?.QuitToMainMenu();
-                break;
-            case QuitTarget.Desktop:
-                GameManager.Instance?.QuitGame();
-                break;
+            case QuitTarget.MainMenu: GameManager.Instance?.QuitToMainMenu(); break;
+            case QuitTarget.Desktop:  GameManager.Instance?.QuitGame();       break;
         }
     }
 
@@ -189,11 +215,7 @@ public class PauseMenuUI : MonoBehaviour
         ConfirmQuitPanel?.Hide();
     }
 
-    private void PlayClick()
-    {
-        AudioManager.Instance?.PlayUI(ClickSFX);
-    }
+    private void PlayClick() => AudioManager.Instance?.PlayUI(ClickSFX);
 
-    // ── Public API ────────────────────────────────────────────────────────────
     public bool IsPaused => _isPaused;
 }

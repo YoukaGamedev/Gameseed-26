@@ -6,21 +6,6 @@ using System.Collections.Generic;
 /// <summary>
 /// SettingsUI - Tabbed settings panel.
 /// Tabs: Gameplay | Controls | Graphics | Audio
-///
-/// HIERARCHY:
-///   SettingsPanel (UIAnimator)
-///   └─ Header
-///      └─ TitleText
-///      └─ BtnClose
-///   └─ TabBar
-///      └─ BtnTabGameplay / BtnTabControls / BtnTabGraphics / BtnTabAudio
-///   └─ TabContent
-///      └─ GameplayTab  (UIAnimator)
-///      └─ ControlsTab  (UIAnimator)
-///      └─ GraphicsTab  (UIAnimator)
-///      └─ AudioTab     (UIAnimator)
-///   └─ Footer
-///      └─ BtnApply / BtnReset / BtnBack
 /// </summary>
 [RequireComponent(typeof(UIAnimator))]
 public class SettingsUI : MonoBehaviour
@@ -53,8 +38,6 @@ public class SettingsUI : MonoBehaviour
     // ── Controls Tab ─────────────────────────────────────────────────────────
     [Header("Controls Tab Controls")]
     public Toggle  ToggleUseController;
-    // Key binding buttons can be added here as an array
-    // public KeyBindingButton[] KeyBindingButtons;
 
     // ── Graphics Tab ─────────────────────────────────────────────────────────
     [Header("Graphics Tab Controls")]
@@ -83,19 +66,40 @@ public class SettingsUI : MonoBehaviour
     public AudioClip ClickSFX;
     public AudioClip TabSFX;
 
-    private UIAnimator _animator;
+    private UIAnimator    _animator;
     private System.Action _onCloseCallback;
-    private int _activeTab = 0;
+    private int           _activeTab = 0;
+    private bool          _initialized;
+    private bool          _listenersWired;
+
     private readonly Color _tabActiveColor   = new Color(1f, 1f, 1f, 1f);
     private readonly Color _tabInactiveColor = new Color(0.7f, 0.7f, 0.7f, 1f);
 
-    void Awake()
+    // ── Init ──────────────────────────────────────────────────────────────────
+    void Awake() => EnsureInit();
+
+    /// <summary>
+    /// Called before Open() — safe even if GameObject was inactive at Start.
+    /// </summary>
+    private void EnsureInit()
     {
+        if (_initialized) return;
+        _initialized = true;
+
         _animator = GetComponent<UIAnimator>();
+        if (_animator == null)
+            _animator = gameObject.AddComponent<UIAnimator>();
+
+        EnsureListeners();
     }
 
-    void Start()
+    void Start() => EnsureInit();
+
+    private void EnsureListeners()
     {
+        if (_listenersWired) return;
+        _listenersWired = true;
+
         BtnTabGameplay?.onClick.AddListener(() => SwitchTab(0));
         BtnTabControls?.onClick.AddListener(() => SwitchTab(1));
         BtnTabGraphics?.onClick.AddListener(() => SwitchTab(2));
@@ -109,9 +113,12 @@ public class SettingsUI : MonoBehaviour
         WireGraphicsControls();
     }
 
+    // ── Public API ────────────────────────────────────────────────────────────
     public void Open(System.Action onClose = null)
     {
+        EnsureInit();
         _onCloseCallback = onClose;
+        gameObject.SetActive(true);      // activate first so coroutines can run
         LoadCurrentSettings();
         SwitchTab(0);
         _animator.Show();
@@ -119,7 +126,12 @@ public class SettingsUI : MonoBehaviour
 
     public void Close()
     {
-        _animator.Hide(() => _onCloseCallback?.Invoke());
+        EnsureInit();
+        _animator.Hide(() =>
+        {
+            gameObject.SetActive(false);
+            _onCloseCallback?.Invoke();
+        });
     }
 
     // ── Tab Switching ─────────────────────────────────────────────────────────
@@ -133,9 +145,12 @@ public class SettingsUI : MonoBehaviour
 
         for (int i = 0; i < tabs.Length; i++)
         {
-            if (tabs[i])    tabs[i].SetActive(i == index);
-            if (buttons[i]) buttons[i].GetComponent<Image>().color =
-                            i == index ? _tabActiveColor : _tabInactiveColor;
+            if (tabs[i] != null) tabs[i].SetActive(i == index);
+            if (buttons[i] != null)
+            {
+                var img = buttons[i].GetComponent<Image>();
+                if (img) img.color = i == index ? _tabActiveColor : _tabInactiveColor;
+            }
         }
     }
 
@@ -146,11 +161,11 @@ public class SettingsUI : MonoBehaviour
         if (s == null) return;
 
         // Audio
-        if (SliderMaster)  { SliderMaster.SetValueWithoutNotify(s.MasterVolume);  UpdateLabel(LabelMasterValue,  s.MasterVolume); }
-        if (SliderMusic)   { SliderMusic.SetValueWithoutNotify(s.MusicVolume);    UpdateLabel(LabelMusicValue,   s.MusicVolume);  }
-        if (SliderSFX)     { SliderSFX.SetValueWithoutNotify(s.SFXVolume);        UpdateLabel(LabelSFXValue,     s.SFXVolume);    }
-        if (SliderAmbient) { SliderAmbient.SetValueWithoutNotify(s.AmbientVolume);UpdateLabel(LabelAmbientValue, s.AmbientVolume);}
-        if (SliderUI)      { SliderUI.SetValueWithoutNotify(s.UIVolume);          UpdateLabel(LabelUIValue,      s.UIVolume);     }
+        if (SliderMaster)  { SliderMaster.SetValueWithoutNotify(s.MasterVolume);   UpdateLabel(LabelMasterValue,  s.MasterVolume);  }
+        if (SliderMusic)   { SliderMusic.SetValueWithoutNotify(s.MusicVolume);     UpdateLabel(LabelMusicValue,   s.MusicVolume);   }
+        if (SliderSFX)     { SliderSFX.SetValueWithoutNotify(s.SFXVolume);         UpdateLabel(LabelSFXValue,     s.SFXVolume);     }
+        if (SliderAmbient) { SliderAmbient.SetValueWithoutNotify(s.AmbientVolume); UpdateLabel(LabelAmbientValue, s.AmbientVolume); }
+        if (SliderUI)      { SliderUI.SetValueWithoutNotify(s.UIVolume);           UpdateLabel(LabelUIValue,      s.UIVolume);      }
         if (ToggleMuteMaster) ToggleMuteMaster.SetIsOnWithoutNotify(s.MuteMaster);
 
         // Gameplay
@@ -178,8 +193,10 @@ public class SettingsUI : MonoBehaviour
             options.Add($"{r.width} x {r.height} @ {(int)r.refreshRateRatio.value}Hz");
         DropdownResolution.ClearOptions();
         DropdownResolution.AddOptions(options);
-        DropdownResolution.SetValueWithoutNotify(
-            Mathf.Clamp(SettingsManager.Instance.ResolutionIndex, 0, options.Count - 1));
+        int idx = SettingsManager.Instance != null
+            ? Mathf.Clamp(SettingsManager.Instance.ResolutionIndex, 0, options.Count - 1)
+            : options.Count - 1;
+        DropdownResolution.SetValueWithoutNotify(idx);
     }
 
     // ── Wire Controls ─────────────────────────────────────────────────────────
@@ -256,7 +273,6 @@ public class SettingsUI : MonoBehaviour
     private void OnBack()
     {
         AudioManager.Instance?.PlayUI(ClickSFX);
-        // Auto-save on back
         SettingsManager.Instance?.SaveAllSettings();
         Close();
     }

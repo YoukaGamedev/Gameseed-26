@@ -109,14 +109,31 @@ public class GameManager : MonoBehaviour
     {
         SetState(GameState.Loading);
 
-        // Load the loading screen additively first
-        AsyncOperation loadingScreenOp = SceneManager.LoadSceneAsync(SCENE_LOADING, LoadSceneMode.Additive);
-        yield return loadingScreenOp;
+        // ── 1. Load loading screen additively ────────────────────────────────
+        bool loadingSceneLoaded = false;
 
-        // Small delay so loading screen fully appears
-        yield return new WaitForSeconds(0.1f);
+        // Check if loading scene is already open (edge case)
+        Scene loadingScene = SceneManager.GetSceneByBuildIndex(SCENE_LOADING);
+        if (!loadingScene.isLoaded)
+        {
+            AsyncOperation loadingScreenOp = SceneManager.LoadSceneAsync(SCENE_LOADING, LoadSceneMode.Additive);
 
-        // Start loading the actual scene (don't activate yet)
+            // Wait until fully loaded
+            while (!loadingScreenOp.isDone)
+                yield return null;
+
+            loadingSceneLoaded = true;
+        }
+        else
+        {
+            loadingSceneLoaded = false; // was already open, don't unload it
+        }
+
+        // Small delay so loading screen canvas renders at least one frame
+        yield return new WaitForEndOfFrame();
+        yield return new WaitForSeconds(0.15f);
+
+        // ── 2. Begin loading target scene (hold activation) ──────────────────
         _loadingOperation = SceneManager.LoadSceneAsync(sceneIndex);
         _loadingOperation.allowSceneActivation = false;
 
@@ -124,23 +141,22 @@ public class GameManager : MonoBehaviour
 
         while (!_loadingOperation.isDone)
         {
-            // Unity reports 0..0.9 for loading, then jumps to 1 when activated
+            // Unity reports 0..0.9 during load, then stalls until allowSceneActivation
             float targetProgress = Mathf.Clamp01(_loadingOperation.progress / 0.9f);
 
-            // Smooth the progress bar movement
             displayProgress = Mathf.MoveTowards(displayProgress, targetProgress, Time.deltaTime * 0.8f);
             OnLoadingProgress?.Invoke(displayProgress);
 
             if (_loadingOperation.progress >= 0.9f)
             {
-                // Ensure bar reaches 100% visually before switching scenes
+                // Drive bar to 100% visually before activating
                 displayProgress = Mathf.MoveTowards(displayProgress, 1f, Time.deltaTime * 0.5f);
                 OnLoadingProgress?.Invoke(displayProgress);
 
                 if (displayProgress >= 0.99f)
                 {
                     OnGameLoaded?.Invoke();
-                    yield return new WaitForSeconds(0.4f); // Brief pause at 100%
+                    yield return new WaitForSeconds(0.4f);
                     _loadingOperation.allowSceneActivation = true;
                 }
             }
@@ -148,8 +164,23 @@ public class GameManager : MonoBehaviour
             yield return null;
         }
 
-        // Unload the loading screen overlay
-        SceneManager.UnloadSceneAsync(SCENE_LOADING);
+        // ── 3. Unload loading screen (only if we loaded it) ──────────────────
+        if (loadingSceneLoaded)
+        {
+            // Re-fetch scene reference after other scenes have loaded
+            Scene sceneToUnload = SceneManager.GetSceneByBuildIndex(SCENE_LOADING);
+            if (sceneToUnload.isLoaded)
+            {
+                AsyncOperation unloadOp = SceneManager.UnloadSceneAsync(sceneToUnload);
+                while (unloadOp != null && !unloadOp.isDone)
+                    yield return null;
+            }
+            else
+            {
+                Debug.LogWarning("[GameManager] Loading scene was already unloaded — skipping UnloadSceneAsync.");
+            }
+        }
+
         SetState(GameState.Playing);
     }
 }

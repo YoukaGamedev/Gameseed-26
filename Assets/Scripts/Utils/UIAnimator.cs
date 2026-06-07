@@ -26,10 +26,20 @@ public class UIAnimator : MonoBehaviour
     private RectTransform _rt;
     private Vector2       _originalPosition;
     private Coroutine     _animCoroutine;
+    private bool          _initialized;
 
-    void Awake()
+    void Awake() => EnsureInit();
+
+    /// <summary>
+    /// Safe to call from any other script's Awake/Start regardless of
+    /// Script Execution Order — initializes once and caches references.
+    /// </summary>
+    private void EnsureInit()
     {
+        if (_initialized) return;
+        _initialized = true;
         _cg = GetComponent<CanvasGroup>();
+        if (_cg == null) _cg = gameObject.AddComponent<CanvasGroup>();
         _rt = GetComponent<RectTransform>();
         _originalPosition = _rt.anchoredPosition;
     }
@@ -37,10 +47,11 @@ public class UIAnimator : MonoBehaviour
     // ── Public API ────────────────────────────────────────────────────────────
     public void ShowImmediate()
     {
+        EnsureInit();
         StopAnim();
-        _cg.alpha          = 1f;
-        _cg.interactable   = true;
-        _cg.blocksRaycasts = true;
+        _cg.alpha            = 1f;
+        _cg.interactable     = true;
+        _cg.blocksRaycasts   = true;
         _rt.anchoredPosition = _originalPosition;
         _rt.localScale       = Vector3.one;
         gameObject.SetActive(true);
@@ -48,6 +59,7 @@ public class UIAnimator : MonoBehaviour
 
     public void HideImmediate()
     {
+        EnsureInit();
         StopAnim();
         _cg.alpha          = 0f;
         _cg.interactable   = false;
@@ -57,6 +69,7 @@ public class UIAnimator : MonoBehaviour
 
     public void Show(System.Action onComplete = null)
     {
+        EnsureInit();
         gameObject.SetActive(true);
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
@@ -71,6 +84,7 @@ public class UIAnimator : MonoBehaviour
 
     public void Hide(System.Action onComplete = null)
     {
+        EnsureInit();
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
         StopAnim();
@@ -81,7 +95,7 @@ public class UIAnimator : MonoBehaviour
         }));
     }
 
-    public bool IsVisible => gameObject.activeSelf && _cg.alpha > 0.5f;
+    public bool IsVisible => gameObject.activeSelf && _cg != null && _cg.alpha > 0.5f;
 
     // ── Animation Coroutines ──────────────────────────────────────────────────
     private IEnumerator AnimateIn(System.Action onDone)
@@ -149,7 +163,6 @@ public class UIAnimator : MonoBehaviour
         switch (anim)
         {
             case AnimationType.Fade:
-                // alpha only
                 break;
             case AnimationType.ScaleUp:
                 float scale = entering ? Mathf.Lerp(0.8f, 1f, n) : Mathf.Lerp(1f, 0.8f, n);
