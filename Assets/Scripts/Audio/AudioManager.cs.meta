@@ -1,2 +1,16 @@
 fileFormatVersion: 2
 guid: 74002d8efbc1e9c4d93c6a966691e174
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - MixerGroupMaster: {fileID: 24300002, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  - MixerGroupMusic: {fileID: -3251139548856880172, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  - MixerGroupSFX: {fileID: -8433924826567744564, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  - MixerGroupAmbient: {fileID: 4898072488373082758, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  - MixerGroupUI: {fileID: -6488594064598669535, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
