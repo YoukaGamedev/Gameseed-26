@@ -4,13 +4,16 @@ using TMPro;
 using System.Collections.Generic;
 
 /// <summary>
-/// SettingsUI - Tabbed settings panel.
-/// Tabs: Gameplay | Controls | Graphics | Audio
+/// SettingsUI - Fixed version:
+/// - Hapus BtnClose
+/// - Language hanya Indonesia & English, langsung apply teks UI
+/// - Resolution, Shadows, AA, FPS apply saat dropdown berubah (real-time)
+/// - Toggle Use Controller hanya label info (no real controller support)
+/// - Subtitle toggle langsung apply ke DialogManager
 /// </summary>
 [RequireComponent(typeof(UIAnimator))]
 public class SettingsUI : MonoBehaviour
 {
-    // ── Tabs ──────────────────────────────────────────────────────────────────
     [Header("Tab Buttons")]
     public Button BtnTabGameplay;
     public Button BtnTabControls;
@@ -23,77 +26,113 @@ public class SettingsUI : MonoBehaviour
     public GameObject GraphicsTab;
     public GameObject AudioTab;
 
-    [Header("Footer")]
+    [Header("Footer — hapus BtnClose dari scene")]
     public Button BtnApply;
     public Button BtnReset;
     public Button BtnBack;
+    // BtnClose DIHAPUS
 
-    // ── Gameplay Tab ──────────────────────────────────────────────────────────
-    [Header("Gameplay Tab Controls")]
-    public Slider  SliderMouseSensitivity;
-    public Toggle  ToggleInvertY;
-    public TMP_Dropdown DropdownLanguage;
-    public Toggle  ToggleSubtitles;
+    // ── Gameplay ──────────────────────────────────────────────────────────────
+    [Header("Gameplay Tab")]
+    public Slider          SliderMouseSensitivity;
+    public TextMeshProUGUI LabelSensValue;
+    public Toggle          ToggleInvertY;
+    public TMP_Dropdown    DropdownLanguage;
+    public Toggle          ToggleSubtitles;
+    [Tooltip("Hanya informasi — menampilkan hint controller. Tidak mengubah input system.")]
+    public Toggle          ToggleUseController;
 
-    // ── Controls Tab ─────────────────────────────────────────────────────────
-    [Header("Controls Tab Controls")]
-    public Toggle  ToggleUseController;
+    // ── Controls ──────────────────────────────────────────────────────────────
+    [Header("Controls Tab")]
+    public ControlsTabBuilder ControlsBuilder;
 
-    // ── Graphics Tab ─────────────────────────────────────────────────────────
-    [Header("Graphics Tab Controls")]
+    // ── Graphics ──────────────────────────────────────────────────────────────
+    [Header("Graphics Tab")]
     public TMP_Dropdown DropdownQuality;
     public TMP_Dropdown DropdownResolution;
     public Toggle       ToggleFullscreen;
     public Toggle       ToggleVSync;
     public TMP_Dropdown DropdownShadows;
     public TMP_Dropdown DropdownAntiAliasing;
+    public TMP_Dropdown DropdownFPS;
 
-    // ── Audio Tab ─────────────────────────────────────────────────────────────
-    [Header("Audio Tab Controls")]
-    public Slider  SliderMaster;
-    public Slider  SliderMusic;
-    public Slider  SliderSFX;
-    public Slider  SliderAmbient;
-    public Slider  SliderUI;
-    public Toggle  ToggleMuteMaster;
+    // ── Audio ─────────────────────────────────────────────────────────────────
+    [Header("Audio Tab")]
+    public Slider          SliderMaster;
+    public Slider          SliderMusic;
+    public Slider          SliderSFX;
+    public Slider          SliderAmbient;
+    public Slider          SliderUI;
+    public Toggle          ToggleMuteMaster;
     public TextMeshProUGUI LabelMasterValue;
     public TextMeshProUGUI LabelMusicValue;
     public TextMeshProUGUI LabelSFXValue;
     public TextMeshProUGUI LabelAmbientValue;
     public TextMeshProUGUI LabelUIValue;
 
-    [Header("Audio")]
+    [Header("Audio SFX")]
     public AudioClip ClickSFX;
     public AudioClip TabSFX;
 
+    // ── Language strings (hanya ID & EN) ─────────────────────────────────────
+    private static readonly string[] LANG_OPTIONS = { "Indonesia", "English" };
+
+    // Language index: 0 = Indonesia, 1 = English
+    private static readonly Dictionary<string, string[]> _uiStrings =
+        new Dictionary<string, string[]>
+    {
+        // key → [Indonesia, English]
+        { "tab_gameplay",  new[]{ "Gameplay",    "Gameplay"    } },
+        { "tab_controls",  new[]{ "Kontrol",      "Controls"    } },
+        { "tab_graphics",  new[]{ "Grafis",       "Graphics"    } },
+        { "tab_audio",     new[]{ "Audio",        "Audio"       } },
+        { "lbl_sens",      new[]{ "Sensitivitas Mouse", "Mouse Sensitivity" } },
+        { "lbl_inverty",   new[]{ "Balik Sumbu Y", "Invert Y"   } },
+        { "lbl_language",  new[]{ "Bahasa",       "Language"    } },
+        { "lbl_subtitles", new[]{ "Subtitle",     "Subtitles"   } },
+        { "lbl_controller",new[]{ "Pakai Controller (info)", "Use Controller (info)" } },
+        { "lbl_quality",   new[]{ "Kualitas",     "Quality"     } },
+        { "lbl_resolution",new[]{ "Resolusi",     "Resolution"  } },
+        { "lbl_fullscreen",new[]{ "Layar Penuh",  "Fullscreen"  } },
+        { "lbl_vsync",     new[]{ "VSync",        "VSync"       } },
+        { "lbl_shadows",   new[]{ "Bayangan",     "Shadows"     } },
+        { "lbl_aa",        new[]{ "Anti-Aliasing","Anti-Aliasing"} },
+        { "lbl_fps",       new[]{ "Batas FPS",    "FPS Limit"   } },
+        { "btn_apply",     new[]{ "Terapkan",     "Apply"       } },
+        { "btn_reset",     new[]{ "Reset",        "Reset"       } },
+        { "btn_back",      new[]{ "Kembali",      "Back"        } },
+    };
+
+    // Optional: assign label TextMeshPro di Inspector supaya bahasa auto-update
+    [Header("Language Labels (optional, auto-update when language changes)")]
+    public TextMeshProUGUI LblTabGameplay;
+    public TextMeshProUGUI LblTabControls;
+    public TextMeshProUGUI LblTabGraphics;
+    public TextMeshProUGUI LblTabAudio;
+    public TextMeshProUGUI LblApply;
+    public TextMeshProUGUI LblReset;
+    public TextMeshProUGUI LblBack;
+
     private UIAnimator    _animator;
     private System.Action _onCloseCallback;
-    private int           _activeTab = 0;
     private bool          _initialized;
     private bool          _listenersWired;
 
-    private readonly Color _tabActiveColor   = new Color(1f, 1f, 1f, 1f);
-    private readonly Color _tabInactiveColor = new Color(0.7f, 0.7f, 0.7f, 1f);
+    private readonly Color _activeColor   = Color.white;
+    private readonly Color _inactiveColor = new Color(0.6f, 0.6f, 0.6f);
 
     // ── Init ──────────────────────────────────────────────────────────────────
     void Awake() => EnsureInit();
+    void Start()  => EnsureInit();
 
-    /// <summary>
-    /// Called before Open() — safe even if GameObject was inactive at Start.
-    /// </summary>
     private void EnsureInit()
     {
         if (_initialized) return;
         _initialized = true;
-
         _animator = GetComponent<UIAnimator>();
-        if (_animator == null)
-            _animator = gameObject.AddComponent<UIAnimator>();
-
+        if (_animator == null) _animator = gameObject.AddComponent<UIAnimator>();
         EnsureListeners();
     }
-
-    void Start() => EnsureInit();
 
     private void EnsureListeners()
     {
@@ -104,13 +143,15 @@ public class SettingsUI : MonoBehaviour
         BtnTabControls?.onClick.AddListener(() => SwitchTab(1));
         BtnTabGraphics?.onClick.AddListener(() => SwitchTab(2));
         BtnTabAudio?.onClick.AddListener(   () => SwitchTab(3));
+
         BtnApply?.onClick.AddListener(OnApply);
         BtnReset?.onClick.AddListener(OnReset);
         BtnBack?.onClick.AddListener(OnBack);
 
-        WireAudioSliders();
-        WireGameplayControls();
-        WireGraphicsControls();
+        WireAudio();
+        WireGameplay();
+        WireGraphics();
+        PopulateDropdowns();
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -118,8 +159,8 @@ public class SettingsUI : MonoBehaviour
     {
         EnsureInit();
         _onCloseCallback = onClose;
-        gameObject.SetActive(true);      // activate first so coroutines can run
-        LoadCurrentSettings();
+        gameObject.SetActive(true);
+        LoadFromSettings();
         SwitchTab(0);
         _animator.Show();
     }
@@ -134,73 +175,121 @@ public class SettingsUI : MonoBehaviour
         });
     }
 
-    // ── Tab Switching ─────────────────────────────────────────────────────────
-    private void SwitchTab(int index)
+    // ── Tab Switch ────────────────────────────────────────────────────────────
+    private void SwitchTab(int idx)
     {
-        _activeTab = index;
         AudioManager.Instance?.PlayUI(TabSFX);
-
-        var tabs    = new[] { GameplayTab, ControlsTab, GraphicsTab, AudioTab };
-        var buttons = new[] { BtnTabGameplay, BtnTabControls, BtnTabGraphics, BtnTabAudio };
+        var tabs = new[] { GameplayTab, ControlsTab, GraphicsTab, AudioTab };
+        var btns = new[] { BtnTabGameplay, BtnTabControls, BtnTabGraphics, BtnTabAudio };
 
         for (int i = 0; i < tabs.Length; i++)
         {
-            if (tabs[i] != null) tabs[i].SetActive(i == index);
-            if (buttons[i] != null)
+            if (tabs[i] != null) tabs[i].SetActive(i == idx);
+            if (btns[i] != null)
             {
-                var img = buttons[i].GetComponent<Image>();
-                if (img) img.color = i == index ? _tabActiveColor : _tabInactiveColor;
+                var img = btns[i].GetComponent<Image>();
+                if (img) img.color = (i == idx) ? _activeColor : _inactiveColor;
             }
         }
+
+        if (idx == 1 && ControlsBuilder != null)
+            ControlsBuilder.BuildRows();
     }
 
-    // ── Load Settings Into UI ─────────────────────────────────────────────────
-    private void LoadCurrentSettings()
+    // ── Load Settings → UI ────────────────────────────────────────────────────
+    private void LoadFromSettings()
     {
         var s = SettingsManager.Instance;
         if (s == null) return;
 
-        // Audio
-        if (SliderMaster)  { SliderMaster.SetValueWithoutNotify(s.MasterVolume);   UpdateLabel(LabelMasterValue,  s.MasterVolume);  }
-        if (SliderMusic)   { SliderMusic.SetValueWithoutNotify(s.MusicVolume);     UpdateLabel(LabelMusicValue,   s.MusicVolume);   }
-        if (SliderSFX)     { SliderSFX.SetValueWithoutNotify(s.SFXVolume);         UpdateLabel(LabelSFXValue,     s.SFXVolume);     }
-        if (SliderAmbient) { SliderAmbient.SetValueWithoutNotify(s.AmbientVolume); UpdateLabel(LabelAmbientValue, s.AmbientVolume); }
-        if (SliderUI)      { SliderUI.SetValueWithoutNotify(s.UIVolume);           UpdateLabel(LabelUIValue,      s.UIVolume);      }
-        if (ToggleMuteMaster) ToggleMuteMaster.SetIsOnWithoutNotify(s.MuteMaster);
+        SetSlider(SliderMaster,  s.MasterVolume,   LabelMasterValue);
+        SetSlider(SliderMusic,   s.MusicVolume,    LabelMusicValue);
+        SetSlider(SliderSFX,     s.SFXVolume,      LabelSFXValue);
+        SetSlider(SliderAmbient, s.AmbientVolume,  LabelAmbientValue);
+        SetSlider(SliderUI,      s.UIVolume,       LabelUIValue);
+        ToggleMuteMaster?.SetIsOnWithoutNotify(s.MuteMaster);
 
-        // Gameplay
-        if (SliderMouseSensitivity) SliderMouseSensitivity.SetValueWithoutNotify(s.MouseSensitivity);
-        if (ToggleInvertY)          ToggleInvertY.SetIsOnWithoutNotify(s.InvertY);
-        if (ToggleSubtitles)        ToggleSubtitles.SetIsOnWithoutNotify(s.SubtitlesEnabled);
+        if (SliderMouseSensitivity)
+        {
+            SliderMouseSensitivity.SetValueWithoutNotify(s.MouseSensitivity);
+            if (LabelSensValue) LabelSensValue.text = $"{s.MouseSensitivity:F1}x";
+        }
+        ToggleInvertY?.SetIsOnWithoutNotify(s.InvertY);
+        ToggleSubtitles?.SetIsOnWithoutNotify(s.SubtitlesEnabled);
+        ToggleUseController?.SetIsOnWithoutNotify(s.UseController);
 
-        // Graphics
-        if (ToggleFullscreen) ToggleFullscreen.SetIsOnWithoutNotify(s.IsFullscreen);
-        if (ToggleVSync)      ToggleVSync.SetIsOnWithoutNotify(s.VSyncEnabled);
-        if (DropdownQuality)  DropdownQuality.SetValueWithoutNotify(s.QualityLevel);
+        // Language: clamp ke 0-1 saja (ID/EN)
+        int langIdx = Mathf.Clamp(s.LanguageIndex, 0, LANG_OPTIONS.Length - 1);
+        DropdownLanguage?.SetValueWithoutNotify(langIdx);
 
-        PopulateResolutionDropdown();
+        ToggleFullscreen?.SetIsOnWithoutNotify(s.IsFullscreen);
+        ToggleVSync?.SetIsOnWithoutNotify(s.VSyncEnabled);
+        DropdownQuality?.SetValueWithoutNotify(s.QualityLevel);
+        DropdownShadows?.SetValueWithoutNotify(s.ShadowQuality);
+        DropdownAntiAliasing?.SetValueWithoutNotify(s.AntiAliasing);
+        PopulateResolutionDropdown(s.ResolutionIndex);
 
-        // Controls
-        if (ToggleUseController) ToggleUseController.SetIsOnWithoutNotify(s.UseController);
+        // FPS dropdown index
+        int[] limits = { 0, 30, 60, 90, 120, 144, 165, 240 };
+        for (int i = 0; i < limits.Length; i++)
+        {
+            if (limits[i] == s.FPSLimit)
+            { DropdownFPS?.SetValueWithoutNotify(i); break; }
+        }
+
+        ApplyLanguageToUI(langIdx);
     }
 
-    private void PopulateResolutionDropdown()
+    // ── Populate Dropdowns ────────────────────────────────────────────────────
+    private void PopulateDropdowns()
+    {
+        if (DropdownQuality != null)
+        {
+            DropdownQuality.ClearOptions();
+            DropdownQuality.AddOptions(new List<string>(QualitySettings.names));
+        }
+
+        if (DropdownShadows != null)
+        {
+            DropdownShadows.ClearOptions();
+            DropdownShadows.AddOptions(new List<string> { "Off", "Low", "Medium", "High" });
+        }
+
+        if (DropdownAntiAliasing != null)
+        {
+            DropdownAntiAliasing.ClearOptions();
+            DropdownAntiAliasing.AddOptions(new List<string> { "Off", "2x MSAA", "4x MSAA", "8x MSAA" });
+        }
+
+        if (DropdownFPS != null)
+        {
+            DropdownFPS.ClearOptions();
+            DropdownFPS.AddOptions(new List<string>
+                { "Unlimited", "30", "60", "90", "120", "144", "165", "240" });
+        }
+
+        // Language: HANYA Indonesia & English
+        if (DropdownLanguage != null)
+        {
+            DropdownLanguage.ClearOptions();
+            DropdownLanguage.AddOptions(new List<string>(LANG_OPTIONS));
+        }
+    }
+
+    private void PopulateResolutionDropdown(int currentIdx)
     {
         if (DropdownResolution == null) return;
-        var resolutions = Screen.resolutions;
-        var options = new List<string>();
-        foreach (var r in resolutions)
-            options.Add($"{r.width} x {r.height} @ {(int)r.refreshRateRatio.value}Hz");
+        var res  = Screen.resolutions;
+        var opts = new List<string>();
+        foreach (var r in res)
+            opts.Add($"{r.width} x {r.height} @ {(int)r.refreshRateRatio.value}Hz");
         DropdownResolution.ClearOptions();
-        DropdownResolution.AddOptions(options);
-        int idx = SettingsManager.Instance != null
-            ? Mathf.Clamp(SettingsManager.Instance.ResolutionIndex, 0, options.Count - 1)
-            : options.Count - 1;
-        DropdownResolution.SetValueWithoutNotify(idx);
+        DropdownResolution.AddOptions(opts);
+        DropdownResolution.SetValueWithoutNotify(Mathf.Clamp(currentIdx, 0, opts.Count - 1));
     }
 
-    // ── Wire Controls ─────────────────────────────────────────────────────────
-    private void WireAudioSliders()
+    // ── Wire Listeners ────────────────────────────────────────────────────────
+    private void WireAudio()
     {
         SliderMaster?.onValueChanged.AddListener(v => {
             SettingsManager.Instance?.SetMasterVolume(v);
@@ -226,48 +315,116 @@ public class SettingsUI : MonoBehaviour
             SettingsManager.Instance?.SetMuteMaster(v));
     }
 
-    private void WireGameplayControls()
+    private void WireGameplay()
     {
-        SliderMouseSensitivity?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetMouseSensitivity(v));
+        SliderMouseSensitivity?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetMouseSensitivity(v);
+            if (LabelSensValue) LabelSensValue.text = $"{v:F1}x";
+        });
         ToggleInvertY?.onValueChanged.AddListener(v =>
             SettingsManager.Instance?.SetInvertY(v));
-        ToggleSubtitles?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetSubtitles(v));
-        DropdownLanguage?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetLanguage(v));
+
+        // Subtitle — langsung apply ke DialogManager juga
+        ToggleSubtitles?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetSubtitles(v);
+            // Kalau sedang tidak dialog, sembunyikan subtitle panel seketika
+            if (!v && DialogManager.Instance != null &&
+                !DialogManager.Instance.IsDialogActive)
+            {
+                if (DialogManager.Instance.SubtitlePanel != null)
+                    DialogManager.Instance.SubtitlePanel.alpha = 0f;
+            }
+        });
+
+        // Language — apply langsung
+        DropdownLanguage?.onValueChanged.AddListener(v => {
+            int idx = Mathf.Clamp(v, 0, LANG_OPTIONS.Length - 1);
+            SettingsManager.Instance?.SetLanguage(idx);
+            ApplyLanguageToUI(idx);
+        });
+
+        // Controller toggle — hanya simpan preferensi, tidak mengubah input system
         ToggleUseController?.onValueChanged.AddListener(v =>
             SettingsManager.Instance?.SetUseController(v));
     }
 
-    private void WireGraphicsControls()
+    private void WireGraphics()
     {
         DropdownQuality?.onValueChanged.AddListener(v =>
             SettingsManager.Instance?.SetQuality(v));
-        DropdownResolution?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetResolution(v));
-        ToggleFullscreen?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetFullscreen(v));
-        ToggleVSync?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetVSync(v));
-        DropdownShadows?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetShadowQuality(v));
-        DropdownAntiAliasing?.onValueChanged.AddListener(v =>
-            SettingsManager.Instance?.SetAntiAliasing(v));
+
+        // Resolution — apply langsung saat pilih
+        DropdownResolution?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetResolution(v);
+            SettingsManager.Instance?.ApplyGraphics();   // ← langsung apply
+        });
+
+        ToggleFullscreen?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetFullscreen(v);
+            SettingsManager.Instance?.ApplyGraphics();
+        });
+
+        ToggleVSync?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetVSync(v);
+            SettingsManager.Instance?.ApplyGraphics();
+        });
+
+        // Shadows — apply langsung
+        DropdownShadows?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetShadowQuality(v);
+            SettingsManager.Instance?.ApplyGraphics();   // ← langsung apply
+        });
+
+        // Anti-Aliasing — apply langsung
+        DropdownAntiAliasing?.onValueChanged.AddListener(v => {
+            SettingsManager.Instance?.SetAntiAliasing(v);
+            SettingsManager.Instance?.ApplyGraphics();   // ← langsung apply
+        });
+
+        // FPS — apply langsung
+        DropdownFPS?.onValueChanged.AddListener(v => {
+            int[] limits = { 0, 30, 60, 90, 120, 144, 165, 240 };
+            int fps = v < limits.Length ? limits[v] : 0;
+            SettingsManager.Instance?.SetFPSLimit(fps);  // SetFPSLimit sudah apply langsung
+        });
     }
 
-    // ── Footer Actions ────────────────────────────────────────────────────────
+    // ── Language Apply ────────────────────────────────────────────────────────
+    private void ApplyLanguageToUI(int langIdx)
+    {
+        langIdx = Mathf.Clamp(langIdx, 0, 1);
+
+        // Update tab button labels kalau field di-assign
+        SetLabelText(LblTabGameplay, "tab_gameplay", langIdx);
+        SetLabelText(LblTabControls, "tab_controls", langIdx);
+        SetLabelText(LblTabGraphics, "tab_graphics", langIdx);
+        SetLabelText(LblTabAudio,    "tab_audio",    langIdx);
+        SetLabelText(LblApply,       "btn_apply",    langIdx);
+        SetLabelText(LblReset,       "btn_reset",    langIdx);
+        SetLabelText(LblBack,        "btn_back",     langIdx);
+    }
+
+    private void SetLabelText(TextMeshProUGUI lbl, string key, int langIdx)
+    {
+        if (lbl == null) return;
+        if (_uiStrings.TryGetValue(key, out var arr) && langIdx < arr.Length)
+            lbl.text = arr[langIdx];
+    }
+
+    // ── Footer ────────────────────────────────────────────────────────────────
     private void OnApply()
     {
         AudioManager.Instance?.PlayUI(ClickSFX);
         SettingsManager.Instance?.SaveAllSettings();
+        SettingsManager.Instance?.ApplyAllSettings();
     }
 
     private void OnReset()
     {
         AudioManager.Instance?.PlayUI(ClickSFX);
         SettingsManager.Instance?.ResetToDefaults();
-        LoadCurrentSettings();
+        LoadFromSettings();
+        ControlsBuilder?.RefreshAll();
     }
 
     private void OnBack()
@@ -277,8 +434,16 @@ public class SettingsUI : MonoBehaviour
         Close();
     }
 
-    private void UpdateLabel(TextMeshProUGUI label, float value)
+    // ── Helpers ───────────────────────────────────────────────────────────────
+    private void SetSlider(Slider s, float val, TextMeshProUGUI lbl)
     {
-        if (label) label.text = Mathf.RoundToInt(value * 100f) + "%";
+        if (s == null) return;
+        s.SetValueWithoutNotify(val);
+        UpdateLabel(lbl, val);
+    }
+
+    private void UpdateLabel(TextMeshProUGUI lbl, float v)
+    {
+        if (lbl) lbl.text = Mathf.RoundToInt(v * 100f) + "%";
     }
 }

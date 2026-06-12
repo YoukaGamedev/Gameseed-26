@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 4785368832655595088}
   - component: {fileID: 8450519834393452460}
   - component: {fileID: 1043101411636045126}
+  - component: {fileID: 4600207072706849870}
   m_Layer: 0
   m_Name: Managers
   m_TagString: Untagged
@@ -78,3 +79,15 @@ MonoBehaviour:
   MixerGroupUI: {fileID: -6488594064598669535, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
   SFXPoolSize: 10
   MusicFadeDuration: 1.5
+--- !u!114 &4600207072706849870
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9dfecf3f64f62bf4cbaa5bca84e52a5c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

@@ -6,11 +6,11 @@ using TMPro;
 /// PauseMenuUI - In-game pause menu overlay.
 /// Press Escape to open/close.
 ///
-/// PENTING: GameObject PauseMenu harus SELALU ACTIVE di scene
-/// supaya Update() bisa mendeteksi input Escape.
-/// Visibilitas dikontrol lewat CanvasGroup, bukan SetActive.
+/// PENTING: 
+///   - GameObject PauseMenu harus SELALU ACTIVE di scene
+///   - MenuPanel TIDAK boleh punya CanvasGroup (biarkan parent yang kontrol)
+///   - Visibilitas dikontrol lewat CanvasGroup di root saja
 /// </summary>
-[RequireComponent(typeof(UIAnimator))]
 [RequireComponent(typeof(CanvasGroup))]
 public class PauseMenuUI : MonoBehaviour
 {
@@ -36,7 +36,6 @@ public class PauseMenuUI : MonoBehaviour
     public AudioClip CloseSFX;
     public AudioClip ClickSFX;
 
-    private UIAnimator   _animator;
     private CanvasGroup  _cg;
     private bool         _isPaused;
     private bool         _initialized;
@@ -54,16 +53,51 @@ public class PauseMenuUI : MonoBehaviour
         if (_initialized) return;
         _initialized = true;
 
-        _animator = GetComponent<UIAnimator>();
-        _cg       = GetComponent<CanvasGroup>();
+        _cg = GetComponent<CanvasGroup>();
 
-        // Sembunyikan via CanvasGroup — TIDAK SetActive(false)
-        // supaya Update() tetap berjalan untuk deteksi Escape
-        SetVisible(false);
+        // Sembunyikan via CanvasGroup — GameObject TETAP ACTIVE
+        // supaya Update() berjalan untuk deteksi Escape
+        _cg.alpha          = 0f;
+        _cg.interactable   = false;
+        _cg.blocksRaycasts = false;
+
+        // Pastikan TIDAK ada CanvasGroup lain di child MenuPanel
+        // yang bisa memblokir interaksi
+        SanitizeChildCanvasGroups();
 
         ConfirmQuitPanel?.HideImmediate();
-
         EnsureListeners();
+    }
+
+    /// <summary>
+    /// Cek child CanvasGroup yang mungkin memblokir input.
+    /// MenuPanel child tidak perlu CanvasGroup — hapus otomatis.
+    /// </summary>
+    private void SanitizeChildCanvasGroups()
+    {
+        // Cari semua CanvasGroup di children (bukan di root ini)
+        var childGroups = GetComponentsInChildren<CanvasGroup>(true);
+        foreach (var cg in childGroups)
+        {
+            if (cg.gameObject == gameObject) continue; // skip root
+            // Kalau CanvasGroup di child dengan interactable=false, set ke true
+            // KECUALI ConfirmQuitPanel yang dikelola UIAnimator
+            if (ConfirmQuitPanel != null &&
+                cg.gameObject == ConfirmQuitPanel.gameObject) continue;
+            if (SettingsPanel != null &&
+                cg.gameObject == SettingsPanel.gameObject) continue;
+            if (CreditsPanel != null &&
+                cg.gameObject == CreditsPanel.gameObject) continue;
+
+            // Child CanvasGroup lain yang tidak dikelola: pastikan interactable
+            if (!cg.interactable)
+            {
+                cg.interactable   = true;
+                cg.blocksRaycasts = true;
+                cg.alpha          = 1f;
+                Debug.Log($"[PauseMenuUI] Fixed CanvasGroup on {cg.gameObject.name}");
+            }
+        }
     }
 
     private void EnsureListeners()
@@ -83,17 +117,12 @@ public class PauseMenuUI : MonoBehaviour
     // ── Update: Escape Key ────────────────────────────────────────────────────
     void Update()
     {
-        if (Input.GetKeyDown(KeyCode.Escape))
-            TogglePause();
-    }
+        // Cek input dengan unscaled time aman karena GetKeyDown tidak terpengaruh timeScale
+        bool pauseKey = InputManager.Instance != null
+            ? InputManager.Instance.GetKeyDown(InputManager.GameAction.Pause)
+            : Input.GetKeyDown(KeyCode.Escape);
 
-    // ── Visibility Helper (tidak pakai SetActive) ─────────────────────────────
-    private void SetVisible(bool visible)
-    {
-        if (_cg == null) return;
-        _cg.alpha          = visible ? 1f : 0f;
-        _cg.interactable   = visible;
-        _cg.blocksRaycasts = visible;
+        if (pauseKey) TogglePause();
     }
 
     // ── Pause / Resume ────────────────────────────────────────────────────────
@@ -107,12 +136,19 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (_isPaused) return;
         _isPaused = true;
+
+        // Unlock cursor supaya bisa klik tombol pause menu
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible   = true;
+
+        // Matikan look supaya kamera tidak ikut mouse
+        if (FirstPersonController.Instance != null)
+            FirstPersonController.Instance.CanLook = false;
+
         GameManager.Instance?.PauseGame();
         AudioManager.Instance?.PlayUI(OpenSFX);
 
-        // Langsung tampil via CanvasGroup tanpa SetActive
-        _cg.interactable   = false;
-        _cg.blocksRaycasts = false;
+        StopAllCoroutines();
         StartCoroutine(FadeIn());
     }
 
@@ -120,27 +156,46 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (!_isPaused) return;
         _isPaused = false;
+
         AudioManager.Instance?.PlayUI(CloseSFX);
         ConfirmQuitPanel?.Hide();
-        SettingsPanel?.Close();
-        CreditsPanel?.Close();
-        StartCoroutine(FadeOut(() => GameManager.Instance?.ResumeGame()));
+
+        if (SettingsPanel != null && SettingsPanel.gameObject.activeSelf)
+            SettingsPanel.Close();
+        if (CreditsPanel != null && CreditsPanel.gameObject.activeSelf)
+            CreditsPanel.Close();
+
+        StopAllCoroutines();
+        StartCoroutine(FadeOut(() =>
+        {
+            // Lock cursor kembali dan aktifkan look
+            Cursor.lockState = CursorLockMode.Locked;
+            Cursor.visible   = false;
+
+            if (FirstPersonController.Instance != null)
+                FirstPersonController.Instance.CanLook = true;
+
+            GameManager.Instance?.ResumeGame();
+        }));
     }
 
-    // ── Fade Coroutines (unscaled — tetap jalan saat timeScale = 0) ──────────
+    // ── Fade (pakai unscaledDeltaTime — jalan saat timeScale = 0) ─────────────
     private System.Collections.IEnumerator FadeIn()
     {
-        float duration = 0.25f;
-        float t = 0f;
-        _cg.alpha = 0f;
-        while (t < duration)
+        _cg.alpha          = 0f;
+        _cg.interactable   = false;
+        _cg.blocksRaycasts = true;  // blokir raycast dari awal biar tidak klik dunia
+
+        float t = 0f, dur = 0.2f;
+        while (t < dur)
         {
             t += Time.unscaledDeltaTime;
-            _cg.alpha = Mathf.Clamp01(t / duration);
+            _cg.alpha = Mathf.Clamp01(t / dur);
             yield return null;
         }
+
         _cg.alpha          = 1f;
-        _cg.interactable   = true;
+        _cg.interactable   = true;  // ← AKTIFKAN setelah fade selesai
         _cg.blocksRaycasts = true;
     }
 
@@ -148,14 +203,15 @@ public class PauseMenuUI : MonoBehaviour
     {
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
-        float duration = 0.2f;
-        float t = 0f;
-        while (t < duration)
+
+        float t = 0f, dur = 0.18f;
+        while (t < dur)
         {
             t += Time.unscaledDeltaTime;
-            _cg.alpha = Mathf.Clamp01(1f - t / duration);
+            _cg.alpha = Mathf.Clamp01(1f - t / dur);
             yield return null;
         }
+
         _cg.alpha = 0f;
         onDone?.Invoke();
     }
