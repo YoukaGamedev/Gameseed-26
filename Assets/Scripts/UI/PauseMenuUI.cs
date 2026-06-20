@@ -5,8 +5,17 @@ using TMPro;
 /// <summary>
 /// PauseMenuUI - In-game pause menu overlay.
 /// Press Escape to open/close.
+/// Versi ini ditambahkan inventory tab (InventoryUI) yang muncul
+/// saat player klik tombol "Inventory / Tas" di dalam pause menu.
 ///
-/// PENTING: 
+/// INTEGRASI INVENTORY:
+///   - Tambahkan Button BtnInventory di Inspector
+///   - Tambahkan GameObject InventoryPanel (yang punya InventoryUI) di Inspector
+///   - InventoryPanel terbuka/tutup via UIAnimator (kalau ada) atau SetActive
+///   - Tombol Close di dalam InventoryPanel memanggil CloseInventory() lewat
+///     UnityEvent atau public method
+///
+/// PENTING:
 ///   - GameObject PauseMenu harus SELALU ACTIVE di scene
 ///   - MenuPanel TIDAK boleh punya CanvasGroup (biarkan parent yang kontrol)
 ///   - Visibilitas dikontrol lewat CanvasGroup di root saja
@@ -18,6 +27,7 @@ public class PauseMenuUI : MonoBehaviour
     public Button BtnResume;
     public Button BtnSettings;
     public Button BtnCredits;
+    public Button BtnInventory;        // ← BARU: tombol buka inventory
     public Button BtnQuitToMenu;
     public Button BtnQuitToDesktop;
 
@@ -31,6 +41,14 @@ public class PauseMenuUI : MonoBehaviour
     public SettingsUI SettingsPanel;
     public CreditsUI  CreditsPanel;
 
+    [Header("Inventory Panel")]
+    [Tooltip("Root panel inventory — assign UIAnimator di sini kalau ada, atau InventoryPanelRoot saja")]
+    public UIAnimator  InventoryAnimator;   // ← BARU (opsional)
+    [Tooltip("Fallback kalau tidak ada UIAnimator: GameObject root panel inventory")]
+    public GameObject  InventoryPanelRoot;  // ← BARU
+    [Tooltip("Referensi ke komponen InventoryUI untuk memanggil Refresh() saat panel dibuka")]
+    public InventoryUI InventoryUIComponent; // ← BARU
+
     [Header("Audio")]
     public AudioClip OpenSFX;
     public AudioClip CloseSFX;
@@ -40,6 +58,7 @@ public class PauseMenuUI : MonoBehaviour
     private bool         _isPaused;
     private bool         _initialized;
     private bool         _listenersWired;
+    private bool         _inventoryOpen;   // ← BARU: track state inventory panel
 
     private enum QuitTarget { Desktop, MainMenu }
     private QuitTarget _pendingQuit;
@@ -61,11 +80,13 @@ public class PauseMenuUI : MonoBehaviour
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
 
-        // Pastikan TIDAK ada CanvasGroup lain di child MenuPanel
-        // yang bisa memblokir interaksi
         SanitizeChildCanvasGroups();
 
         ConfirmQuitPanel?.HideImmediate();
+
+        // Sembunyikan inventory panel sejak awal
+        HideInventoryImmediate();
+
         EnsureListeners();
     }
 
@@ -75,21 +96,17 @@ public class PauseMenuUI : MonoBehaviour
     /// </summary>
     private void SanitizeChildCanvasGroups()
     {
-        // Cari semua CanvasGroup di children (bukan di root ini)
         var childGroups = GetComponentsInChildren<CanvasGroup>(true);
         foreach (var cg in childGroups)
         {
-            if (cg.gameObject == gameObject) continue; // skip root
-            // Kalau CanvasGroup di child dengan interactable=false, set ke true
-            // KECUALI ConfirmQuitPanel yang dikelola UIAnimator
-            if (ConfirmQuitPanel != null &&
-                cg.gameObject == ConfirmQuitPanel.gameObject) continue;
-            if (SettingsPanel != null &&
-                cg.gameObject == SettingsPanel.gameObject) continue;
-            if (CreditsPanel != null &&
-                cg.gameObject == CreditsPanel.gameObject) continue;
+            if (cg.gameObject == gameObject) continue;
 
-            // Child CanvasGroup lain yang tidak dikelola: pastikan interactable
+            // Panel yang dikelola oleh UIAnimator atau sistem lain — skip
+            if (ConfirmQuitPanel != null  && cg.gameObject == ConfirmQuitPanel.gameObject) continue;
+            if (SettingsPanel    != null  && cg.gameObject == SettingsPanel.gameObject)    continue;
+            if (CreditsPanel     != null  && cg.gameObject == CreditsPanel.gameObject)     continue;
+            if (InventoryAnimator != null && cg.gameObject == InventoryAnimator.gameObject) continue;
+
             if (!cg.interactable)
             {
                 cg.interactable   = true;
@@ -108,6 +125,7 @@ public class PauseMenuUI : MonoBehaviour
         BtnResume?.onClick.AddListener(OnResume);
         BtnSettings?.onClick.AddListener(OnSettings);
         BtnCredits?.onClick.AddListener(OnCredits);
+        BtnInventory?.onClick.AddListener(OnInventory);   // ← BARU
         BtnQuitToMenu?.onClick.AddListener(OnQuitToMenu);
         BtnQuitToDesktop?.onClick.AddListener(OnQuitToDesktop);
         BtnConfirmYes?.onClick.AddListener(OnConfirmQuit);
@@ -117,12 +135,21 @@ public class PauseMenuUI : MonoBehaviour
     // ── Update: Escape Key ────────────────────────────────────────────────────
     void Update()
     {
-        // Cek input dengan unscaled time aman karena GetKeyDown tidak terpengaruh timeScale
         bool pauseKey = InputManager.Instance != null
             ? InputManager.Instance.GetKeyDown(InputManager.GameAction.Pause)
             : Input.GetKeyDown(KeyCode.Escape);
 
-        if (pauseKey) TogglePause();
+        if (!pauseKey) return;
+
+        // Kalau inventory sedang terbuka, Escape tutup inventory dulu
+        // bukan langsung tutup pause menu
+        if (_inventoryOpen)
+        {
+            CloseInventory();
+            return;
+        }
+
+        TogglePause();
     }
 
     // ── Pause / Resume ────────────────────────────────────────────────────────
@@ -137,11 +164,9 @@ public class PauseMenuUI : MonoBehaviour
         if (_isPaused) return;
         _isPaused = true;
 
-        // Unlock cursor supaya bisa klik tombol pause menu
         Cursor.lockState = CursorLockMode.None;
         Cursor.visible   = true;
 
-        // Matikan look supaya kamera tidak ikut mouse
         if (FirstPersonController.Instance != null)
             FirstPersonController.Instance.CanLook = false;
 
@@ -155,6 +180,11 @@ public class PauseMenuUI : MonoBehaviour
     public void ClosePause()
     {
         if (!_isPaused) return;
+
+        // Tutup inventory dulu kalau sedang terbuka
+        if (_inventoryOpen)
+            HideInventoryImmediate();
+
         _isPaused = false;
 
         AudioManager.Instance?.PlayUI(CloseSFX);
@@ -168,7 +198,6 @@ public class PauseMenuUI : MonoBehaviour
         StopAllCoroutines();
         StartCoroutine(FadeOut(() =>
         {
-            // Lock cursor kembali dan aktifkan look
             Cursor.lockState = CursorLockMode.Locked;
             Cursor.visible   = false;
 
@@ -184,7 +213,7 @@ public class PauseMenuUI : MonoBehaviour
     {
         _cg.alpha          = 0f;
         _cg.interactable   = false;
-        _cg.blocksRaycasts = true;  // blokir raycast dari awal biar tidak klik dunia
+        _cg.blocksRaycasts = true;
 
         float t = 0f, dur = 0.2f;
         while (t < dur)
@@ -195,7 +224,7 @@ public class PauseMenuUI : MonoBehaviour
         }
 
         _cg.alpha          = 1f;
-        _cg.interactable   = true;  // ← AKTIFKAN setelah fade selesai
+        _cg.interactable   = true;
         _cg.blocksRaycasts = true;
     }
 
@@ -214,6 +243,59 @@ public class PauseMenuUI : MonoBehaviour
 
         _cg.alpha = 0f;
         onDone?.Invoke();
+    }
+
+    // ── Inventory ─────────────────────────────────────────────────────────────
+    private void OnInventory()
+    {
+        PlayClick();
+
+        if (_inventoryOpen) CloseInventory();
+        else                OpenInventory();
+    }
+
+    public void OpenInventory()
+    {
+        if (_inventoryOpen) return;
+        _inventoryOpen = true;
+
+        // Refresh data inventory sebelum animasi tampil
+        // supaya teks/icon sudah benar saat panel muncul
+        InventoryUIComponent?.Refresh();
+
+        if (InventoryAnimator != null)
+        {
+            InventoryAnimator.Show();
+        }
+        else if (InventoryPanelRoot != null)
+        {
+            InventoryPanelRoot.SetActive(true);
+        }
+    }
+
+    public void CloseInventory()
+    {
+        if (!_inventoryOpen) return;
+        _inventoryOpen = false;
+
+        if (InventoryAnimator != null)
+        {
+            InventoryAnimator.Hide();
+        }
+        else if (InventoryPanelRoot != null)
+        {
+            InventoryPanelRoot.SetActive(false);
+        }
+    }
+
+    private void HideInventoryImmediate()
+    {
+        _inventoryOpen = false;
+
+        if (InventoryAnimator != null)
+            InventoryAnimator.HideImmediate();
+        else if (InventoryPanelRoot != null)
+            InventoryPanelRoot.SetActive(false);
     }
 
     // ── Button Handlers ───────────────────────────────────────────────────────

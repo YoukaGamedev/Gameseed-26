@@ -24,7 +24,6 @@ public class InputManager : MonoBehaviour
         Crouch,
         Interact,
         Pause,
-        ToggleFlashlight,
     }
 
     private static readonly Dictionary<GameAction, KeyCode> _defaults = new Dictionary<GameAction, KeyCode>
@@ -35,10 +34,9 @@ public class InputManager : MonoBehaviour
         { GameAction.MoveRight,        KeyCode.D          },
         { GameAction.Jump,             KeyCode.Space      },
         { GameAction.Sprint,           KeyCode.LeftShift  },
-        { GameAction.Crouch,           KeyCode.LeftControl},
+        { GameAction.Crouch,           KeyCode.C          },
         { GameAction.Interact,         KeyCode.E          },
         { GameAction.Pause,            KeyCode.Escape     },
-        { GameAction.ToggleFlashlight, KeyCode.F          },
     };
 
     private Dictionary<GameAction, KeyCode> _bindings = new Dictionary<GameAction, KeyCode>();
@@ -129,7 +127,6 @@ public class InputManager : MonoBehaviour
             case GameAction.Crouch:           return "Crouch";
             case GameAction.Interact:         return "Interact";
             case GameAction.Pause:            return "Pause";
-            case GameAction.ToggleFlashlight: return "Flashlight";
             default:                          return action.ToString();
         }
     }

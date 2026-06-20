@@ -1,69 +1,55 @@
-using System.Collections;
 using UnityEngine;
 
-/// <summary>
-/// FirstPersonController - Complete FPS movement with:
-/// - WASD movement, mouse look
-/// - Walk / Sprint / Crouch
-/// - Head bob saat berjalan dan berlari
-/// - Footstep audio
-/// - Jump dengan gravity
-///
-/// HIERARCHY:
-///   Player [CharacterController, FirstPersonController]
-///   └── CameraRoot [empty transform, di tinggi mata]
-///       └── MainCamera [Camera]
-///           └── (optional) WeaponHolder
-/// </summary>
-[RequireComponent(typeof(CharacterController))]
+[RequireComponent(typeof(Rigidbody))]
+[RequireComponent(typeof(CapsuleCollider))]
 public class FirstPersonController : MonoBehaviour
 {
     public static FirstPersonController Instance { get; private set; }
 
-    // ── References ────────────────────────────────────────────────────────────
     [Header("References")]
-    public Transform CameraRoot;
+    public Transform Orientation;   // child transform, pegang rotasi yaw untuk arah gerak
+    public Transform CameraRoot;    // child transform, pegang yaw+pitch untuk kamera
     public Camera    MainCamera;
 
-    // ── Look Settings ─────────────────────────────────────────────────────────
     [Header("Mouse Look")]
-    public float MouseSensitivity  = 1f;
-    public float MaxLookAngleUp    = 80f;
-    public float MaxLookAngleDown  = 80f;
-    public bool  InvertY           = false;
+    public float MouseSensitivity = 1f;
+    public float MaxLookAngleUp   = 80f;
+    public float MaxLookAngleDown = 80f;
+    public bool  InvertY          = false;
     [Range(1f, 30f)]
-    public float LookSmoothing     = 15f;
+    public float LookSmoothing    = 15f;
 
-    // ── Movement Settings ─────────────────────────────────────────────────────
     [Header("Movement")]
-    public float WalkSpeed         = 3.5f;
-    public float SprintSpeed       = 6.5f;
-    public float CrouchSpeed       = 1.8f;
-    public float Acceleration      = 10f;
-    public float Deceleration      = 12f;
+    public float WalkSpeed    = 4f;
+    public float SprintSpeed  = 7f;
+    public float CrouchSpeed  = 2f;
+    public float GroundDrag   = 5f;
+    public float AirMultiplier = 0.4f;
+    private float moveSpeed;
 
-    // ── Jump & Gravity ────────────────────────────────────────────────────────
-    [Header("Jump & Gravity")]
-    public float JumpHeight        = 1.1f;
-    public float Gravity           = -15f;
-    public float GroundCheckRadius = 0.25f;
-    public LayerMask GroundMask;
+    [Header("Jump")]
+    public float   JumpForce    = 6f;
+    public float   JumpCooldown = 0.25f;
+    public KeyCode jumpKey      = KeyCode.Space;
+    private bool   readyToJump;
 
-    // ── Crouch ────────────────────────────────────────────────────────────────
+    [Header("Ground Check")]
+    public float      StandHeight = 2f;   // dipakai juga sebagai tinggi capsule saat berdiri
+    public LayerMask  GroundMask;
+    private bool      grounded;
+
     [Header("Crouch")]
-    public float StandHeight       = 1.8f;
-    public float CrouchHeight      = 1.0f;
-    public float CrouchTransition  = 8f;
+    public float CrouchHeight     = 1f;
+    public float CrouchTransition = 8f;
+    public float CapsuleRadius    = 0.4f;
 
-    // ── Head Bob ──────────────────────────────────────────────────────────────
     [Header("Head Bob")]
-    public float BobFrequencyWalk  = 1.8f;
-    public float BobFrequencySprint= 2.8f;
-    public float BobAmplitudeX     = 0.035f;
-    public float BobAmplitudeY     = 0.025f;
-    public float BobSmoothing      = 10f;
+    public float BobFrequencyWalk   = 1.8f;
+    public float BobFrequencySprint = 2.8f;
+    public float BobAmplitudeX      = 0.035f;
+    public float BobAmplitudeY      = 0.025f;
+    public float BobSmoothing       = 10f;
 
-    // ── Footsteps ─────────────────────────────────────────────────────────────
     [Header("Footstep Audio")]
     public AudioClip[] FootstepWalk;
     public AudioClip[] FootstepSprint;
@@ -72,7 +58,7 @@ public class FirstPersonController : MonoBehaviour
     public float FootstepIntervalWalk   = 0.5f;
     public float FootstepIntervalSprint = 0.3f;
 
-    // ── State (read-only) ─────────────────────────────────────────────────────
+    // ── State (dipakai oleh script lain) ────────────────────────────────────
     public bool  IsGrounded   { get; private set; }
     public bool  IsSprinting  { get; private set; }
     public bool  IsCrouching  { get; private set; }
@@ -81,32 +67,47 @@ public class FirstPersonController : MonoBehaviour
     public bool  CanMove      { get; set; } = true;
     public bool  CanLook      { get; set; } = true;
 
-    // ── Private ───────────────────────────────────────────────────────────────
-    private CharacterController _cc;
-    private Vector3  _velocity;
-    private Vector3  _moveVelocity;
-    private float    _cameraPitch  = 0f;
-    private float    _targetHeight;
+    private Rigidbody      rb;
+    private CapsuleCollider capsule;
 
-    // Head bob
-    private float    _bobTimer     = 0f;
-    private Vector3  _bobOffset    = Vector3.zero;
+    private float   horizontalInput;
+    private float   verticalInput;
+    private Vector3 moveDirection;
+
+    private float   _yaw;
+    private float   _pitch;
+    private float   _targetHeight;
+    private float   _bobTimer;
+    private Vector3  _bobOffset = Vector3.zero;
     private Vector3  _bobTargetOffset;
     private Vector3  _camDefaultLocalPos;
+    private float    _footstepTimer;
+    private bool     _wasGrounded;
 
-    // Footstep
-    private float _footstepTimer  = 0f;
-    private bool  _wasGrounded    = false;
-
-    // ── Init ──────────────────────────────────────────────────────────────────
     void Awake()
     {
         if (Instance != null && Instance != this) { Destroy(gameObject); return; }
         Instance = this;
 
-        _cc = GetComponent<CharacterController>();
-        _cc.height = StandHeight;
+        rb = GetComponent<Rigidbody>();
+        rb.freezeRotation = true; // rotasi yaw ditangani manual lewat Orientation/CameraRoot, bukan lewat fisika
+
+        capsule = GetComponent<CapsuleCollider>();
+        capsule.radius = CapsuleRadius;
+        capsule.height = StandHeight;
+        capsule.center = Vector3.zero; // pivot = tengah capsule
+
         _targetHeight = StandHeight;
+        readyToJump   = true;
+
+        if (Orientation == null)
+            Orientation = transform.Find("Orientation");
+        if (Orientation == null)
+        {
+            var go = new GameObject("Orientation");
+            go.transform.SetParent(transform, false);
+            Orientation = go.transform;
+        }
 
         if (CameraRoot == null)
             CameraRoot = transform.Find("CameraRoot") ?? transform;
@@ -114,12 +115,20 @@ public class FirstPersonController : MonoBehaviour
             MainCamera = CameraRoot.GetComponentInChildren<Camera>();
 
         _camDefaultLocalPos = CameraRoot.localPosition;
+        _yaw   = transform.eulerAngles.y;
+        _pitch = 0f;
+
+        if (GroundMask.value == 0)
+        {
+            GroundMask = LayerMask.GetMask("Default", "Ground");
+            Debug.Log("[FPC] GroundMask belum di-set di Inspector, fallback ke Default + Ground.");
+        }
+
         LockCursor(true);
     }
 
     void Start()
     {
-        // Sync settings from SettingsManager
         SyncSettings();
         SettingsManager.OnSettingsChanged += SyncSettings;
     }
@@ -136,13 +145,12 @@ public class FirstPersonController : MonoBehaviour
         InvertY          = SettingsManager.Instance.InvertY;
     }
 
-    // ── Update ────────────────────────────────────────────────────────────────
+    // ── Update (input + non-physics) ────────────────────────────────────────
     void Update()
     {
         if (GameManager.Instance != null &&
             GameManager.Instance.CurrentState == GameManager.GameState.Paused)
         {
-            // Pastikan cursor visible saat pause (safety net)
             if (Cursor.lockState != CursorLockMode.None)
             {
                 Cursor.lockState = CursorLockMode.None;
@@ -152,28 +160,51 @@ public class FirstPersonController : MonoBehaviour
         }
 
         HandleGroundCheck();
-        HandleMouseLook();
-        HandleMovement();
-        HandleCrouch();
+
+        bool dialogActive = DialogManager.Instance != null &&
+                            DialogManager.Instance.IsDialogActive;
+
+        if (!dialogActive)
+        {
+            HandleMouseLook();
+            HandleCrouchInput();
+            MyInput();
+        }
+        else
+        {
+            horizontalInput = 0f;
+            verticalInput   = 0f;
+        }
+
+        SpeedControl();
         HandleHeadBob();
         HandleFootsteps();
-        HandleJump();
-        ApplyGravity();
+
+        rb.linearDamping = grounded ? GroundDrag : 0f;
     }
 
-    // ── Ground Check ──────────────────────────────────────────────────────────
+    // ── FixedUpdate (physics) ───────────────────────────────────────────────
+    void FixedUpdate()
+    {
+        MovePlayer();
+    }
+
+    // ── Ground Check ─────────────────────────────────────────────────────────
     private void HandleGroundCheck()
     {
-        Vector3 origin = transform.position + Vector3.up * 0.1f;
-        IsGrounded = Physics.CheckSphere(origin, GroundCheckRadius, GroundMask,
-                                         QueryTriggerInteraction.Ignore);
-        if (IsGrounded && _velocity.y < -2f)
-        {
-            if (!_wasGrounded)
-                AudioManager.Instance?.PlaySFX(LandSFX, 0.6f);
-            _velocity.y = -2f;
-        }
-        _wasGrounded = IsGrounded;
+        bool g = Physics.Raycast(
+            transform.position,
+            Vector3.down,
+            StandHeight * 0.5f + 0.3f,
+            GroundMask,
+            QueryTriggerInteraction.Ignore);
+
+        if (g && !_wasGrounded && rb.linearVelocity.y < -2f)
+            AudioManager.Instance?.PlaySFX(LandSFX, 0.6f);
+
+        grounded     = g;
+        IsGrounded   = g;
+        _wasGrounded = g;
     }
 
     // ── Mouse Look ────────────────────────────────────────────────────────────
@@ -183,151 +214,175 @@ public class FirstPersonController : MonoBehaviour
 
         float mouseX = Input.GetAxisRaw("Mouse X") * MouseSensitivity * 2f;
         float mouseY = Input.GetAxisRaw("Mouse Y") * MouseSensitivity * 2f;
-
         if (InvertY) mouseY = -mouseY;
 
-        // Horizontal: rotate player body
-        transform.Rotate(Vector3.up * mouseX);
+        _yaw   += mouseX;
+        _pitch -= mouseY;
+        _pitch  = Mathf.Clamp(_pitch, -MaxLookAngleUp, MaxLookAngleDown);
 
-        // Vertical: pitch camera
-        _cameraPitch -= mouseY;
-        _cameraPitch  = Mathf.Clamp(_cameraPitch, -MaxLookAngleUp, MaxLookAngleDown);
+        Quaternion targetCamRot = Quaternion.Euler(_pitch, _yaw, 0f);
+        CameraRoot.rotation = Quaternion.Slerp(CameraRoot.rotation, targetCamRot, LookSmoothing * Time.deltaTime);
 
-        // Smooth pitch
-        Quaternion targetRot = Quaternion.Euler(_cameraPitch, 0f, 0f);
-        CameraRoot.localRotation = Quaternion.Slerp(
-            CameraRoot.localRotation, targetRot, LookSmoothing * Time.deltaTime);
+        Orientation.rotation = Quaternion.Euler(0f, _yaw, 0f);
     }
 
-    // ── Movement ──────────────────────────────────────────────────────────────
-    private void HandleMovement()
+    // ── Movement Input ───────────────────────────────────────────────────────
+    private void MyInput()
     {
-        if (!CanMove) { _moveVelocity = Vector3.zero; return; }
-
-        var input = InputManager.Instance;
-        float h = input != null ? input.GetMoveX() : Input.GetAxisRaw("Horizontal");
-        float v = input != null ? input.GetMoveY() : Input.GetAxisRaw("Vertical");
-
-        IsSprinting = input != null
-            ? input.GetKey(InputManager.GameAction.Sprint) && v > 0 && !IsCrouching
-            : Input.GetKey(KeyCode.LeftShift) && v > 0 && !IsCrouching;
-
-        float targetSpeed = IsCrouching ? CrouchSpeed
-                          : IsSprinting ? SprintSpeed
-                          : WalkSpeed;
-
-        Vector3 moveDir = (transform.right * h + transform.forward * v).normalized;
-        IsMoving = moveDir.magnitude > 0.1f;
-
-        float accel = IsMoving ? Acceleration : Deceleration;
-        _moveVelocity = Vector3.MoveTowards(_moveVelocity, moveDir * targetSpeed,
-                                             accel * Time.deltaTime);
-        CurrentSpeed = _moveVelocity.magnitude;
-
-        _cc.Move(_moveVelocity * Time.deltaTime);
-    }
-
-    // ── Jump ──────────────────────────────────────────────────────────────────
-    private void HandleJump()
-    {
-        if (!CanMove || IsCrouching) return;
-        var input = InputManager.Instance;
-        bool jump = input != null
-            ? input.GetKeyDown(InputManager.GameAction.Jump)
-            : Input.GetKeyDown(KeyCode.Space);
-
-        if (jump && IsGrounded)
+        if (!CanMove)
         {
-            _velocity.y = Mathf.Sqrt(JumpHeight * -2f * Gravity);
-            AudioManager.Instance?.PlaySFX(JumpSFX, 0.5f);
+            horizontalInput = 0f;
+            verticalInput   = 0f;
+            return;
         }
-    }
 
-    // ── Gravity ───────────────────────────────────────────────────────────────
-    private void ApplyGravity()
-    {
-        if (!IsGrounded)
-            _velocity.y += Gravity * Time.deltaTime;
-        _cc.Move(_velocity * Time.deltaTime);
+        var im = InputManager.Instance;
+        horizontalInput = im != null ? im.GetMoveX() : Input.GetAxisRaw("Horizontal");
+        verticalInput   = im != null ? im.GetMoveY() : Input.GetAxisRaw("Vertical");
+
+        IsSprinting = im != null
+            ? im.GetKey(InputManager.GameAction.Sprint) && verticalInput > 0 && !IsCrouching
+            : Input.GetKey(KeyCode.LeftShift) && verticalInput > 0 && !IsCrouching;
+
+        moveSpeed = IsCrouching ? CrouchSpeed : IsSprinting ? SprintSpeed : WalkSpeed;
+
+        KeyCode jumpBind = im != null ? im.GetBinding(InputManager.GameAction.Jump) : jumpKey;
+        bool jumpPressed = Input.GetKeyDown(jumpBind) || Input.GetKeyDown(jumpKey);
+
+        if (jumpPressed && readyToJump && grounded && !IsCrouching)
+        {
+            readyToJump = false;
+            Jump();
+            AudioManager.Instance?.PlaySFX(JumpSFX, 0.5f);
+            Invoke(nameof(ResetJump), JumpCooldown);
+        }
     }
 
     // ── Crouch ────────────────────────────────────────────────────────────────
-    private void HandleCrouch()
+    private void HandleCrouchInput()
     {
         if (!CanMove) return;
-        var input = InputManager.Instance;
-        bool crouchKey = input != null
-            ? input.GetKey(InputManager.GameAction.Crouch)
-            : Input.GetKey(KeyCode.LeftControl);
 
-        if (crouchKey && IsGrounded)
+        var im = InputManager.Instance;
+        bool crouchKey = im != null
+            ? Input.GetKey(im.GetBinding(InputManager.GameAction.Crouch)) || Input.GetKey(KeyCode.C)
+            : Input.GetKey(KeyCode.C);
+
+        if (crouchKey && grounded && !IsCrouching)
         {
             IsCrouching   = true;
             _targetHeight = CrouchHeight;
+            rb.AddForce(Vector3.down * 5f, ForceMode.Impulse); // cegah "melayang" pas mulai crouch
         }
-        else if (IsCrouching)
+        else if (IsCrouching && !crouchKey && HasHeadroomToStand())
         {
-            // Check if there's room to stand
-            if (!Physics.SphereCast(transform.position, _cc.radius,
-                Vector3.up, out _, StandHeight - CrouchHeight + 0.1f,
-                GroundMask, QueryTriggerInteraction.Ignore))
-            {
-                IsCrouching   = false;
-                _targetHeight = StandHeight;
-            }
+            IsCrouching   = false;
+            _targetHeight = StandHeight;
         }
 
-        // Smooth height transition
-        float newHeight = Mathf.Lerp(_cc.height, _targetHeight, CrouchTransition * Time.deltaTime);
-        float delta     = newHeight - _cc.height;
-        _cc.height      = newHeight;
-        _cc.center      = new Vector3(0, newHeight * 0.5f, 0);
+        float newHeight = Mathf.Lerp(capsule.height, _targetHeight, CrouchTransition * Time.deltaTime);
+        capsule.height = newHeight;
+        // kaki tetap nempel di tanah: bottom selalu di -StandHeight/2 relatif transform
+        capsule.center = new Vector3(0f, newHeight * 0.5f - StandHeight * 0.5f, 0f);
 
-        // Move camera root with crouch
         Vector3 camPos = _camDefaultLocalPos;
-        camPos.y += (IsCrouching ? -(StandHeight - CrouchHeight) * 0.5f : 0f);
-        CameraRoot.localPosition = Vector3.Lerp(CameraRoot.localPosition,
-                                                 camPos + _bobOffset,
-                                                 CrouchTransition * Time.deltaTime);
+        camPos.y += IsCrouching ? -(StandHeight - CrouchHeight) * 0.5f : 0f;
+        CameraRoot.localPosition = Vector3.Lerp(
+            CameraRoot.localPosition,
+            camPos + _bobOffset,
+            CrouchTransition * Time.deltaTime);
+    }
+
+    private bool HasHeadroomToStand()
+    {
+        float castDistance = StandHeight - CrouchHeight - 0.05f;
+        if (castDistance <= 0f) return true;
+
+        Vector3 feetBase = transform.position + Vector3.down * (StandHeight * 0.5f);
+        Vector3 origin   = feetBase + Vector3.up * (CrouchHeight - CapsuleRadius * 0.9f + 0.05f);
+
+        bool blocked = Physics.SphereCast(
+            origin,
+            CapsuleRadius * 0.9f,
+            Vector3.up,
+            out _,
+            castDistance,
+            GroundMask,
+            QueryTriggerInteraction.Ignore);
+
+        return !blocked;
+    }
+
+    // ── Physics Movement ─────────────────────────────────────────────────────
+    private void MovePlayer()
+    {
+        moveDirection = Orientation.forward * verticalInput + Orientation.right * horizontalInput;
+        IsMoving = moveDirection.sqrMagnitude > 0.01f;
+
+        if (!CanMove) return;
+
+        if (grounded)
+            rb.AddForce(moveDirection.normalized * moveSpeed * 10f, ForceMode.Force);
+        else
+            rb.AddForce(moveDirection.normalized * moveSpeed * 10f * AirMultiplier, ForceMode.Force);
+    }
+
+    private void SpeedControl()
+    {
+        Vector3 flatVel = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        CurrentSpeed = flatVel.magnitude;
+
+        if (flatVel.magnitude > moveSpeed)
+        {
+            Vector3 limitedVel = flatVel.normalized * moveSpeed;
+            rb.linearVelocity = new Vector3(limitedVel.x, rb.linearVelocity.y, limitedVel.z);
+        }
+    }
+
+    private void Jump()
+    {
+        rb.linearVelocity = new Vector3(rb.linearVelocity.x, 0f, rb.linearVelocity.z);
+        rb.AddForce(transform.up * JumpForce, ForceMode.Impulse);
+    }
+
+    private void ResetJump()
+    {
+        readyToJump = true;
     }
 
     // ── Head Bob ──────────────────────────────────────────────────────────────
     private void HandleHeadBob()
     {
-        if (IsMoving && IsGrounded)
+        if (IsMoving && grounded)
         {
             float freq = IsSprinting ? BobFrequencySprint : BobFrequencyWalk;
             _bobTimer += Time.deltaTime * freq * Mathf.PI * 2f;
-
             _bobTargetOffset = new Vector3(
                 Mathf.Sin(_bobTimer * 0.5f) * BobAmplitudeX,
-                Mathf.Sin(_bobTimer)        * BobAmplitudeY,
-                0f
-            );
+                Mathf.Sin(_bobTimer)        * BobAmplitudeY, 0f);
         }
         else
         {
-            _bobTimer = 0f;
+            _bobTimer        = 0f;
             _bobTargetOffset = Vector3.zero;
         }
 
         _bobOffset = Vector3.Lerp(_bobOffset, _bobTargetOffset, BobSmoothing * Time.deltaTime);
 
-        // Apply bob to CameraRoot
-        Vector3 targetPos = _camDefaultLocalPos + _bobOffset;
         if (!IsCrouching)
             CameraRoot.localPosition = Vector3.Lerp(
-                CameraRoot.localPosition, targetPos, BobSmoothing * Time.deltaTime);
+                CameraRoot.localPosition,
+                _camDefaultLocalPos + _bobOffset,
+                BobSmoothing * Time.deltaTime);
     }
 
     // ── Footsteps ─────────────────────────────────────────────────────────────
     private void HandleFootsteps()
     {
-        if (!IsMoving || !IsGrounded) { _footstepTimer = 0f; return; }
+        if (!IsMoving || !grounded) { _footstepTimer = 0f; return; }
 
         float interval = IsSprinting ? FootstepIntervalSprint : FootstepIntervalWalk;
         _footstepTimer += Time.deltaTime;
-
         if (_footstepTimer >= interval)
         {
             _footstepTimer = 0f;
@@ -335,8 +390,9 @@ public class FirstPersonController : MonoBehaviour
             if (clips != null && clips.Length > 0)
             {
                 var clip = clips[Random.Range(0, clips.Length)];
-                float vol = IsSprinting ? 0.5f : 0.35f;
-                AudioManager.Instance?.PlaySFX(clip, vol, Random.Range(0.9f, 1.1f));
+                AudioManager.Instance?.PlaySFX(clip,
+                    IsSprinting ? 0.5f : 0.35f,
+                    Random.Range(0.9f, 1.1f));
             }
         }
     }
@@ -346,6 +402,13 @@ public class FirstPersonController : MonoBehaviour
     {
         Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
         Cursor.visible   = !locked;
-        CanLook  = locked;
+        CanLook          = locked;
+    }
+
+    // ── Debug Gizmo ───────────────────────────────────────────────────────────
+    void OnDrawGizmosSelected()
+    {
+        Gizmos.color = IsGrounded ? Color.green : Color.red;
+        Gizmos.DrawLine(transform.position, transform.position + Vector3.down * (StandHeight * 0.5f + 0.3f));
     }
 }

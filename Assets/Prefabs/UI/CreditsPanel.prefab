@@ -757,11 +757,11 @@ MonoBehaviour:
   m_Content: {fileID: 6291788894203268957}
   m_Horizontal: 0
   m_Vertical: 1
-  m_MovementType: 0
+  m_MovementType: 1
   m_Elasticity: 0.1
   m_Inertia: 1
   m_DecelerationRate: 0.135
-  m_ScrollSensitivity: 30
+  m_ScrollSensitivity: 10
   m_Viewport: {fileID: 6200724966400390255}
   m_HorizontalScrollbar: {fileID: 671933665708882798}
   m_VerticalScrollbar: {fileID: 2219068553194506288}
@@ -1281,7 +1281,7 @@ MonoBehaviour:
   ScrollSpeed: 60
   StartDelay: 1.5
   BottomPadding: 300
-  AllowManualScroll: 1
+  AllowManualScroll: 0
   TextFont: {fileID: 0}
   TitleFontSize: 22
   NameFontSize: 17
@@ -1291,8 +1291,8 @@ MonoBehaviour:
   ContentRoot: {fileID: 6291788894203268957}
   BtnBack: {fileID: 4745594307762008988}
   BackgroundImage: {fileID: 3149142717267673740}
-  CreditsMusic: {fileID: 0}
-  ClickSFX: {fileID: 0}
+  CreditsMusic: {fileID: 8300000, guid: 244b19f12aeea224dbf4bcee3b01cf83, type: 3}
+  ClickSFX: {fileID: 8300000, guid: 65da99468e9719b4e9ea3fa553d7c6d8, type: 3}
 --- !u!1 &6648870505729340626
 GameObject:
   m_ObjectHideFlags: 0

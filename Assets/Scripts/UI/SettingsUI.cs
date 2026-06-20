@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using TMPro;
 using System.Collections.Generic;
 
@@ -48,13 +49,14 @@ public class SettingsUI : MonoBehaviour
 
     // ── Graphics ──────────────────────────────────────────────────────────────
     [Header("Graphics Tab")]
+    [Tooltip("Dropdown diisi otomatis dari Project Settings → Quality names")]
     public TMP_Dropdown DropdownQuality;
     public TMP_Dropdown DropdownResolution;
     public Toggle       ToggleFullscreen;
     public Toggle       ToggleVSync;
-    public TMP_Dropdown DropdownShadows;
-    public TMP_Dropdown DropdownAntiAliasing;
     public TMP_Dropdown DropdownFPS;
+    // DropdownShadows & DropdownAntiAliasing DIHAPUS — dikontrol URP Asset per Quality Level
+    // Hapus kedua GameObject ini dari scene Settings panel
 
     // ── Audio ─────────────────────────────────────────────────────────────────
     [Header("Audio Tab")]
@@ -73,6 +75,7 @@ public class SettingsUI : MonoBehaviour
     [Header("Audio SFX")]
     public AudioClip ClickSFX;
     public AudioClip TabSFX;
+    public AudioClip ButtonHoverSFX;  // hover sound untuk semua button di settings
 
     // ── Language strings (hanya ID & EN) ─────────────────────────────────────
     private static readonly string[] LANG_OPTIONS = { "Indonesia", "English" };
@@ -152,6 +155,7 @@ public class SettingsUI : MonoBehaviour
         WireGameplay();
         WireGraphics();
         PopulateDropdowns();
+        AddHoverSoundToAllButtons();
     }
 
     // ── Public API ────────────────────────────────────────────────────────────
@@ -225,8 +229,6 @@ public class SettingsUI : MonoBehaviour
         ToggleFullscreen?.SetIsOnWithoutNotify(s.IsFullscreen);
         ToggleVSync?.SetIsOnWithoutNotify(s.VSyncEnabled);
         DropdownQuality?.SetValueWithoutNotify(s.QualityLevel);
-        DropdownShadows?.SetValueWithoutNotify(s.ShadowQuality);
-        DropdownAntiAliasing?.SetValueWithoutNotify(s.AntiAliasing);
         PopulateResolutionDropdown(s.ResolutionIndex);
 
         // FPS dropdown index
@@ -243,22 +245,15 @@ public class SettingsUI : MonoBehaviour
     // ── Populate Dropdowns ────────────────────────────────────────────────────
     private void PopulateDropdowns()
     {
+        // Quality dropdown — nama dari Project Settings → Quality (otomatis sync)
         if (DropdownQuality != null)
         {
             DropdownQuality.ClearOptions();
-            DropdownQuality.AddOptions(new List<string>(QualitySettings.names));
-        }
-
-        if (DropdownShadows != null)
-        {
-            DropdownShadows.ClearOptions();
-            DropdownShadows.AddOptions(new List<string> { "Off", "Low", "Medium", "High" });
-        }
-
-        if (DropdownAntiAliasing != null)
-        {
-            DropdownAntiAliasing.ClearOptions();
-            DropdownAntiAliasing.AddOptions(new List<string> { "Off", "2x MSAA", "4x MSAA", "8x MSAA" });
+            var qualityNames = new List<string>(QualitySettings.names);
+            // Kalau kosong, fallback
+            if (qualityNames.Count == 0)
+                qualityNames = new List<string> { "Low", "Medium", "High", "Ultra" };
+            DropdownQuality.AddOptions(qualityNames);
         }
 
         if (DropdownFPS != null)
@@ -369,17 +364,7 @@ public class SettingsUI : MonoBehaviour
             SettingsManager.Instance?.ApplyGraphics();
         });
 
-        // Shadows — apply langsung
-        DropdownShadows?.onValueChanged.AddListener(v => {
-            SettingsManager.Instance?.SetShadowQuality(v);
-            SettingsManager.Instance?.ApplyGraphics();   // ← langsung apply
-        });
-
-        // Anti-Aliasing — apply langsung
-        DropdownAntiAliasing?.onValueChanged.AddListener(v => {
-            SettingsManager.Instance?.SetAntiAliasing(v);
-            SettingsManager.Instance?.ApplyGraphics();   // ← langsung apply
-        });
+        // Shadows & AA dikontrol URP Asset — tidak ada dropdown terpisah
 
         // FPS — apply langsung
         DropdownFPS?.onValueChanged.AddListener(v => {
@@ -445,5 +430,42 @@ public class SettingsUI : MonoBehaviour
     private void UpdateLabel(TextMeshProUGUI lbl, float v)
     {
         if (lbl) lbl.text = Mathf.RoundToInt(v * 100f) + "%";
+    }
+
+    // ── Hover Sound Helper ────────────────────────────────────────────────────
+    /// <summary>
+    /// Tambahkan hover sound ke button apapun di Settings panel.
+    /// Dipanggil sekali di EnsureListeners.
+    /// </summary>
+    private void AddHoverSound(Button btn)
+    {
+        if (btn == null || ButtonHoverSFX == null) return;
+
+        var trigger = btn.gameObject.GetComponent<EventTrigger>();
+        if (trigger == null) trigger = btn.gameObject.AddComponent<EventTrigger>();
+
+        // Cegah duplicate
+        trigger.triggers.RemoveAll(e => e.eventID == EventTriggerType.PointerEnter);
+
+        var entry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+        entry.callback.AddListener(_ =>
+        {
+            if (btn.interactable)
+                AudioManager.Instance?.PlayUI(ButtonHoverSFX);
+        });
+        trigger.triggers.Add(entry);
+    }
+
+    private void AddHoverSoundToAllButtons()
+    {
+        // Tab buttons
+        AddHoverSound(BtnTabGameplay);
+        AddHoverSound(BtnTabControls);
+        AddHoverSound(BtnTabGraphics);
+        AddHoverSound(BtnTabAudio);
+        // Footer
+        AddHoverSound(BtnApply);
+        AddHoverSound(BtnReset);
+        AddHoverSound(BtnBack);
     }
 }

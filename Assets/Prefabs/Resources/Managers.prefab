@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1859848468377720992
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 3446537531857819683}
+  - component: {fileID: 4785368832655595088}
+  - component: {fileID: 8450519834393452460}
+  - component: {fileID: 1043101411636045126}
+  - component: {fileID: 4600207072706849870}
+  m_Layer: 0
+  m_Name: Managers
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &3446537531857819683
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4785368832655595088
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6003bcb8e953dd74fa397b2bd515d173, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+--- !u!114 &8450519834393452460
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 744796f724290d3469cc2a2da3d2b22a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  AudioMixer: {fileID: 24100000, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  URPAssets:
+  - {fileID: 11400000, guid: 911f14e4ea59dd84085e03bdd392f718, type: 2}
+  - {fileID: 11400000, guid: 4ddf4fb5b143ee64da43f71fd579c5b0, type: 2}
+  - {fileID: 11400000, guid: 6eebb22f66ca0b145884fa8614382949, type: 2}
+  - {fileID: 11400000, guid: c14ea35c79ea09d4397c70ba047a6bb8, type: 2}
+--- !u!114 &1043101411636045126
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 74002d8efbc1e9c4d93c6a966691e174, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  MixerGroupMaster: {fileID: 24300002, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  MixerGroupMusic: {fileID: -3251139548856880172, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  MixerGroupSFX: {fileID: -8433924826567744564, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  MixerGroupAmbient: {fileID: 4898072488373082758, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  MixerGroupUI: {fileID: -6488594064598669535, guid: 7a5ad3df382432c4ca0c79057e17b142, type: 2}
+  SFXPoolSize: 10
+  MusicFadeDuration: 1.5
+--- !u!114 &4600207072706849870
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1859848468377720992}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9dfecf3f64f62bf4cbaa5bca84e52a5c, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 

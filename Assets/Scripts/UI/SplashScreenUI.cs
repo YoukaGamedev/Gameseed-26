@@ -1,183 +1,268 @@
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Video;
 
-/// <summary>
-/// SplashScreenUI - Shows studio/engine logos then transitions to Main Menu.
-///
-/// SCENE SETUP:
-///   Canvas (Screen Space Overlay, Sort Order 99)
-///   └─ Background (Image, full-screen black)
-///      └─ LogoImage (Image, centered, anchored center)
-///      └─ SubtitleText (TextMeshPro or Text, centered below logo)
-///      └─ SkipHint (Text: "Press any key to skip")
-///      └─ FadeOverlay (Image, full-screen black, blocks raycasts)
-/// </summary>
 public class SplashScreenUI : MonoBehaviour
 {
-    [System.Serializable]
-    public class SplashEntry
+    public enum SplashType
     {
-        public Sprite Logo;
-        [Tooltip("Subtitle shown below logo (optional).")]
-        public string Subtitle;
-        [Tooltip("How long to hold the logo at full opacity.")]
-        public float HoldDuration = 2f;
-        [Tooltip("Fade in duration.")]
-        public float FadeIn  = 0.8f;
-        [Tooltip("Fade out duration.")]
-        public float FadeOut = 0.8f;
+        Image,
+        Video
+    }
+
+    [System.Serializable]
+    public class SplashItem
+    {
+        public SplashType Type;
+
+        [Header("Image")]
+        public Sprite Image;
+
+        [Header("Video")]
+        public VideoClip Video;
+
+        [Header("Image Settings")]
+        [Tooltip("Total waktu tampil gambar (termasuk fade in dan fade out).")]
+        public float Duration = 3f;
+
+        public float FadeIn = 0.5f;
+        public float FadeOut = 0.5f;
     }
 
     [Header("Splash Sequence")]
-    public SplashEntry[] SplashEntries;
-    [Tooltip("Allow player to skip splash by pressing any key.")]
+    public SplashItem[] SplashItems;
+
+    [Header("Skip")]
     public bool AllowSkip = true;
 
     [Header("UI References")]
-    public Image    LogoImage;
-    public TMPro.TextMeshProUGUI SubtitleText;   // or use UnityEngine.UI.Text
-    public TMPro.TextMeshProUGUI SkipHintText;
-    public Image    FadeOverlay;   // Full-screen black overlay
+    public Image SplashImage;
+    public RawImage VideoDisplay;
+    public VideoPlayer VideoPlayer;
 
-    [Header("Transition")]
-    public float FinalFadeToDuration = 0.6f;
+    [Header("Scene Transition")]
+    public float FinalFadeDuration = 0.5f;
 
-    private bool _skipped = false;
+    [Header("Optional")]
+    public Image FadeOverlay;
 
-    void Start()
+    private bool skipped;
+
+    private void Start()
     {
-        if (FadeOverlay) FadeOverlay.color = Color.black;
-        if (LogoImage)   { LogoImage.color = new Color(1,1,1,0); LogoImage.gameObject.SetActive(false); }
-        if (SubtitleText) SubtitleText.alpha = 0f;
-        if (SkipHintText) SkipHintText.alpha = 0f;
-
-        StartCoroutine(RunSplashSequence());
+        InitializeUI();
+        StartCoroutine(RunSequence());
     }
 
-    void Update()
+    private void Update()
     {
-        if (AllowSkip && !_skipped && Input.anyKeyDown)
-        {
-            _skipped = true;
-        }
+        if (!AllowSkip)
+            return;
+
+        if (Input.anyKeyDown)
+            skipped = true;
     }
 
-    private IEnumerator RunSplashSequence()
+    void InitializeUI()
     {
-        // Initial black screen hold
-        yield return new WaitForSeconds(0.3f);
-
-        // Fade in skip hint
-        if (SkipHintText)
+        if (SplashImage != null)
         {
-            StartCoroutine(FadeGraphic(SkipHintText.GetComponent<CanvasRenderer>(),
-                                       SkipHintText, 0f, 0.6f, 0.5f));
+            SplashImage.gameObject.SetActive(false);
+            SetImageAlpha(SplashImage, 0);
         }
 
-        foreach (var entry in SplashEntries)
+        if (VideoDisplay != null)
+            VideoDisplay.gameObject.SetActive(false);
+
+        if (FadeOverlay != null)
+            FadeOverlay.color = Color.black;
+    }
+
+    IEnumerator RunSequence()
+    {
+        yield return FadeOverlayTo(0, 0.5f);
+
+        foreach (var item in SplashItems)
         {
-            if (_skipped) break;
-            yield return StartCoroutine(ShowLogo(entry));
+            if (skipped)
+                break;
+
+            switch (item.Type)
+            {
+                case SplashType.Image:
+                    yield return ShowImage(item);
+                    break;
+
+                case SplashType.Video:
+                    yield return ShowVideo(item);
+                    break;
+            }
         }
 
-        // Fade to black then load next scene
-        yield return StartCoroutine(FadeOverlayTo(1f, FinalFadeToDuration));
+        yield return FadeOverlayTo(1, FinalFadeDuration);
+
         GameManager.Instance.LoadMainMenu();
     }
 
-    private IEnumerator ShowLogo(SplashEntry entry)
+    IEnumerator ShowImage(SplashItem item)
     {
-        if (LogoImage == null) yield break;
+        if (SplashImage == null || item.Image == null)
+            yield break;
 
-        LogoImage.gameObject.SetActive(true);
-        LogoImage.sprite = entry.Logo;
-        LogoImage.color  = new Color(1, 1, 1, 0);
+        SplashImage.gameObject.SetActive(true);
 
-        if (SubtitleText != null)
+        if (VideoDisplay != null)
+            VideoDisplay.gameObject.SetActive(false);
+
+        SplashImage.sprite = item.Image;
+
+        float visibleTime =
+            Mathf.Max(
+                0,
+                item.Duration - item.FadeIn - item.FadeOut
+            );
+
+        yield return FadeImage(
+            SplashImage,
+            0,
+            1,
+            item.FadeIn
+        );
+
+        float timer = 0;
+
+        while (timer < visibleTime && !skipped)
         {
-            SubtitleText.text  = entry.Subtitle;
-            SubtitleText.alpha = 0f;
-        }
-
-        // Fade overlay OUT (reveal scene)
-        yield return StartCoroutine(FadeOverlayTo(0f, entry.FadeIn));
-
-        // Fade in logo
-        yield return StartCoroutine(FadeImage(LogoImage, 0f, 1f, entry.FadeIn));
-
-        // Fade in subtitle
-        if (SubtitleText != null && !string.IsNullOrEmpty(entry.Subtitle))
-            yield return StartCoroutine(FadeText(SubtitleText, 0f, 1f, 0.4f));
-
-        // Hold
-        float held = 0f;
-        while (held < entry.HoldDuration && !_skipped)
-        {
-            held += Time.deltaTime;
+            timer += Time.deltaTime;
             yield return null;
         }
 
-        // Fade out
-        if (SubtitleText != null)
-            StartCoroutine(FadeText(SubtitleText, 1f, 0f, entry.FadeOut * 0.6f));
-        yield return StartCoroutine(FadeImage(LogoImage, 1f, 0f, entry.FadeOut));
+        yield return FadeImage(
+            SplashImage,
+            1,
+            0,
+            item.FadeOut
+        );
 
-        yield return FadeOverlayTo(1f, 0.3f);
-        LogoImage.gameObject.SetActive(false);
-        yield return new WaitForSeconds(0.2f);
+        SplashImage.gameObject.SetActive(false);
     }
 
-    // ── Fade Helpers ──────────────────────────────────────────────────────────
-    private IEnumerator FadeOverlayTo(float target, float duration)
+    IEnumerator ShowVideo(SplashItem item)
     {
-        if (FadeOverlay == null) yield break;
-        float start = FadeOverlay.color.a;
-        float t = 0f;
+        if (VideoPlayer == null)
+        {
+            Debug.LogError("SplashScreenUI: VideoPlayer belum diassign.");
+            yield break;
+        }
+
+        if (VideoDisplay == null)
+        {
+            Debug.LogError("SplashScreenUI: VideoDisplay belum diassign.");
+            yield break;
+        }
+
+        if (item.Video == null)
+        {
+            Debug.LogWarning("SplashScreenUI: Video clip kosong.");
+            yield break;
+        }
+
+        if (SplashImage != null)
+            SplashImage.gameObject.SetActive(false);
+
+        VideoDisplay.gameObject.SetActive(true);
+
+        VideoPlayer.Stop();
+        VideoPlayer.clip = item.Video;
+
+        bool prepared = false;
+
+        VideoPlayer.prepareCompleted += OnPrepared;
+
+        void OnPrepared(VideoPlayer vp)
+        {
+            prepared = true;
+        }
+
+        VideoPlayer.Prepare();
+
+        while (!prepared)
+            yield return null;
+
+        VideoPlayer.prepareCompleted -= OnPrepared;
+
+        VideoPlayer.Play();
+
+        while (VideoPlayer.isPlaying && !skipped)
+        {
+            yield return null;
+        }
+
+        VideoPlayer.Stop();
+        VideoDisplay.gameObject.SetActive(false);
+    }
+
+    IEnumerator FadeOverlayTo(float targetAlpha, float duration)
+    {
+        if (FadeOverlay == null)
+            yield break;
+
+        float startAlpha = FadeOverlay.color.a;
+
+        float t = 0;
+
         while (t < duration)
         {
             t += Time.deltaTime;
-            float a = Mathf.Lerp(start, target, t / duration);
-            FadeOverlay.color = new Color(0, 0, 0, a);
+
+            Color c = FadeOverlay.color;
+            c.a = Mathf.Lerp(
+                startAlpha,
+                targetAlpha,
+                t / duration
+            );
+
+            FadeOverlay.color = c;
+
             yield return null;
         }
-        FadeOverlay.color = new Color(0, 0, 0, target);
+
+        Color final = FadeOverlay.color;
+        final.a = targetAlpha;
+        FadeOverlay.color = final;
     }
 
-    private IEnumerator FadeImage(Image img, float from, float to, float duration)
+    IEnumerator FadeImage(
+        Image image,
+        float from,
+        float to,
+        float duration)
     {
-        float t = 0f;
+        if (image == null)
+            yield break;
+
+        float t = 0;
+
         while (t < duration)
         {
             t += Time.deltaTime;
-            img.color = new Color(1, 1, 1, Mathf.Lerp(from, to, t / duration));
+
+            SetImageAlpha(
+                image,
+                Mathf.Lerp(from, to, t / duration)
+            );
+
             yield return null;
         }
-        img.color = new Color(1, 1, 1, to);
+
+        SetImageAlpha(image, to);
     }
 
-    private IEnumerator FadeText(TMPro.TextMeshProUGUI txt, float from, float to, float duration)
+    void SetImageAlpha(Image image, float alpha)
     {
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.deltaTime;
-            txt.alpha = Mathf.Lerp(from, to, t / duration);
-            yield return null;
-        }
-        txt.alpha = to;
-    }
-
-    private IEnumerator FadeGraphic(CanvasRenderer cr, TMPro.TextMeshProUGUI txt,
-                                    float from, float to, float duration)
-    {
-        float t = 0f;
-        while (t < duration)
-        {
-            t += Time.deltaTime;
-            txt.alpha = Mathf.Lerp(from, to, t / duration);
-            yield return null;
-        }
-        txt.alpha = to;
+        Color c = image.color;
+        c.a = alpha;
+        image.color = c;
     }
 }
