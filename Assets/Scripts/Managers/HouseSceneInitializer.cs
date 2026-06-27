@@ -2,22 +2,7 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
-/// <summary>
-/// HouseSceneInitializer - Script yang ada di scene rumah.
-/// Bertugas melakukan fade in setelah scene selesai dimuat
-/// (melanjutkan fade out yang dilakukan HouseEntranceTrigger di scene kota),
-/// lalu menyerahkan kontrol ke player dan broadcast event scene siap.
-///
-/// CARA PAKAI:
-///   - Attach ke GameObject "SceneInitializer" di scene rumah
-///   - Assign FadeOverlay (Image hitam fullscreen, BUKAN yang dari scene lain —
-///     harus ada objek Canvas tersendiri di scene rumah)
-///   - Assign PlayerSpawnPoint kalau player butuh di-teleport ke posisi awal
-///
-/// PENTING: Player GameObject (dengan InventorySystem, dll) adalah DontDestroyOnLoad
-/// sehingga tetap ada saat scene rumah dimuat. Script ini tinggal menyesuaikan
-/// posisi dan fade in saja.
-/// </summary>
+
 public class HouseSceneInitializer : MonoBehaviour
 {
     [Header("Fade In")]
@@ -35,6 +20,8 @@ public class HouseSceneInitializer : MonoBehaviour
     [Header("Objective")]
     [Tooltip("Kalau true, otomatis trigger GameEvents.PlayerArrivedHome() setelah fade in selesai")]
     public bool AutoTriggerArrival = true;
+
+    [SerializeField] private ObjectiveSystem objectiveSystem;
 
     void Start()
     {
@@ -62,6 +49,7 @@ public class HouseSceneInitializer : MonoBehaviour
         }
 
         StartCoroutine(InitRoutine());
+        objectiveSystem.StartObjective(4);
     }
 
     private IEnumerator InitRoutine()
@@ -90,7 +78,9 @@ public class HouseSceneInitializer : MonoBehaviour
         GameEvents.HouseSceneReady();
 
         if (AutoTriggerArrival)
+        {
             GameEvents.PlayerArrivedHome();
+        }
     }
 
     private IEnumerator FadeTo(float targetAlpha, float duration)

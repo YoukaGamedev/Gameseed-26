@@ -185,7 +185,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ec15424992c09474e8c0206ad0c8aeba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  Orientation: {fileID: 0}
+  Orientation: {fileID: 4926885269891692218}
   CameraRoot: {fileID: 6698330768478568640}
   MainCamera: {fileID: 1211839869023001283}
   MouseSensitivity: 1
@@ -204,7 +204,7 @@ MonoBehaviour:
   StandHeight: 2
   GroundMask:
     serializedVersion: 2
-    m_Bits: 65
+    m_Bits: 193
   CrouchHeight: 1
   CrouchTransition: 8
   CapsuleRadius: 0.4
@@ -219,7 +219,7 @@ MonoBehaviour:
   - {fileID: 8300000, guid: 3e42e377d756f514dbacab221db48398, type: 3}
   LandSFX: {fileID: 8300000, guid: 6261104832bf57e40b90f6e4995f8063, type: 3}
   JumpSFX: {fileID: 8300000, guid: ed8710cf70e47c14a80f5caa8ffef42c, type: 3}
-  FootstepIntervalWalk: 0.5
+  FootstepIntervalWalk: 0.4
   FootstepIntervalSprint: 0.3
 --- !u!114 &1200714506561519075
 MonoBehaviour:
@@ -422,7 +422,7 @@ MonoBehaviour:
   RayRadius: 0.12
   InteractLayer:
     serializedVersion: 2
-    m_Bits: 160
+    m_Bits: 161
   PromptGroup: {fileID: 0}
   PromptKeyText: {fileID: 0}
   PromptLabelText: {fileID: 0}

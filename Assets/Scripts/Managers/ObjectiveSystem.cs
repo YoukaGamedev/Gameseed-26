@@ -5,8 +5,9 @@ using UnityEngine.UI;
 
 /// <summary>
 /// ObjectiveSystem - Manager untuk urutan objective di game.
-/// Versi lengkap mencakup semua fase game:
 ///
+/// FLOW LENGKAP:
+///   Tutorial selesai -> objective 0 langsung aktif: "Baca iklan es krim"
 ///   0. "Baca iklan es krim"            -> selesai: OnIceCreamAdvertisementRead
 ///   1. "Pergi ke kedai es krim"        -> selesai: OnPlayerReachedIceCreamStall
 ///   2. "Beli es krim (tekan E)"        -> selesai: OnIceCreamPurchased
@@ -15,8 +16,6 @@ using UnityEngine.UI;
 ///   5. "Cari obeng & tang di rumah"    -> selesai: OnScrewdriverCollected + OnPliersCollected
 ///   6. "Benerin tape player"           -> selesai: OnRepairPuzzleCompleted
 ///   7. "Putar kaset!"                  -> selesai: OnCassettePlaybackStarted
-///
-/// Semua komunikasi lewat GameEvents (loose coupling).
 /// </summary>
 public class ObjectiveSystem : MonoBehaviour
 {
@@ -60,7 +59,6 @@ public class ObjectiveSystem : MonoBehaviour
     public float      CompletedPopupDuration = 1.6f;
 
     [Header("Objectives")]
-    [Tooltip("Isi sesuai flow game. TriggerType harus sesuai enum ObjectiveTriggerType.")]
     public List<ObjectiveDefinition> Objectives = new List<ObjectiveDefinition>
     {
         new ObjectiveDefinition { Id = "obj_read_ad",    Description = "Baca iklan es krim",                  TriggerType = ObjectiveTriggerType.ReadIceCreamAd        },
@@ -85,11 +83,11 @@ public class ObjectiveSystem : MonoBehaviour
     private bool          _hasObeng = false;
     private bool          _hasTang  = false;
 
-    // ── Subscribe semua event ─────────────────────────────────────────────────
+    // ── Subscribe ─────────────────────────────────────────────────────────────
     void OnEnable()
     {
-        GameEvents.OnIceCreamAdvertisementRead  += HandleAdRead;
         GameEvents.OnTutorialCompleted          += HandleTutorialCompleted;
+        GameEvents.OnIceCreamAdvertisementRead  += HandleAdRead;
         GameEvents.OnPlayerReachedIceCreamStall += HandlePlayerReachedStall;
         GameEvents.OnIceCreamPurchased          += HandleIceCreamPurchased;
         GameEvents.OnPlayerArrivedHome          += HandleArrivedHome;
@@ -102,8 +100,8 @@ public class ObjectiveSystem : MonoBehaviour
 
     void OnDisable()
     {
-        GameEvents.OnIceCreamAdvertisementRead  -= HandleAdRead;
         GameEvents.OnTutorialCompleted          -= HandleTutorialCompleted;
+        GameEvents.OnIceCreamAdvertisementRead  -= HandleAdRead;
         GameEvents.OnPlayerReachedIceCreamStall -= HandlePlayerReachedStall;
         GameEvents.OnIceCreamPurchased          -= HandleIceCreamPurchased;
         GameEvents.OnPlayerArrivedHome          -= HandleArrivedHome;
@@ -128,10 +126,33 @@ public class ObjectiveSystem : MonoBehaviour
     }
 
     // ── Event Handlers ────────────────────────────────────────────────────────
-    private void HandleAdRead()             => TryCompleteAndAdvance(ObjectiveTriggerType.ReadIceCreamAd);
-    private void HandleTutorialCompleted()  => StartObjective(0);
-    private void HandlePlayerReachedStall() => TryCompleteAndAdvance(ObjectiveTriggerType.ReachIceCreamStall);
-    private void HandleIceCreamPurchased()  => TryCompleteAndAdvance(ObjectiveTriggerType.BuyIceCream);
+
+    /// <summary>
+    /// Tutorial selesai = player sudah bisa gerak. Tapi panel objective belum muncul —
+    /// objective baru aktif saat player sendiri mentrigger iklan es krim.
+    /// </summary>
+    private void HandleTutorialCompleted() { /* sengaja kosong, tunggu player baca iklan */ }
+
+    /// <summary>
+    /// Player membaca iklan -> obj 0 ("Baca iklan") selesai seketika tanpa ditampilkan,
+    /// langsung advance ke obj 1 ("Pergi ke kedai") yang pertama kali tampil di layar.
+    /// </summary>
+    public void HandleAdRead()
+    {
+        if (_currentObjectiveIndex >= 0) return;   // sudah pernah baca, abaikan
+
+        // Tandai obj 0 selesai secara internal tanpa tampilkan panel
+        _currentObjectiveIndex = 0;
+        _currentObjective = new ObjectiveData(Objectives[0].Id, Objectives[0].Description);
+        _currentObjective.IsCompleted = true;
+        GameEvents.ObjectiveCompleted(_currentObjective);
+
+        // Obj 1 = yang pertama MUNCUL di layar player
+        StartObjective(1);
+    }
+
+    public void HandlePlayerReachedStall() => TryCompleteAndAdvance(ObjectiveTriggerType.ReachIceCreamStall);
+    public void HandleIceCreamPurchased()  => TryCompleteAndAdvance(ObjectiveTriggerType.BuyIceCream);
     private void HandleArrivedHome()        => TryCompleteAndAdvance(ObjectiveTriggerType.GoHome);
     private void HandleCassettePlayerBroken() => TryCompleteAndAdvance(ObjectiveTriggerType.TryCassettePlayer);
     private void HandleRepairCompleted()    => TryCompleteAndAdvance(ObjectiveTriggerType.RepairCassettePlayer);
@@ -168,7 +189,7 @@ public class ObjectiveSystem : MonoBehaviour
         StartNextObjective();
     }
 
-    private void StartObjective(int index)
+    public void StartObjective(int index)
     {
         if (index < 0 || index >= Objectives.Count) return;
 
@@ -192,7 +213,8 @@ public class ObjectiveSystem : MonoBehaviour
     {
         if (ObjectiveAnimator != null)
         {
-            // Kalau panel sudah visible (ganti objective), update teks saja tanpa re-animate
+            // Panel sudah visible (objective sebelumnya masih tampil)?
+            // Cukup update teks saja, tidak perlu animasi ulang.
             if (ObjectiveAnimator.IsVisible)
                 yield break;
 
@@ -206,12 +228,13 @@ public class ObjectiveSystem : MonoBehaviour
         }
     }
 
-    private void StartNextObjective()
+    public void StartNextObjective()
     {
         int next = _currentObjectiveIndex + 1;
 
         if (next >= Objectives.Count)
         {
+            // Semua objective selesai — sembunyikan panel
             if (ObjectiveAnimator != null)
                 ObjectiveAnimator.Hide();
             else if (ObjectivePanelRoot != null)
@@ -223,7 +246,7 @@ public class ObjectiveSystem : MonoBehaviour
         StartObjective(next);
     }
 
-    private void CompleteCurrentObjective()
+    public void CompleteCurrentObjective()
     {
         if (_currentObjective == null) return;
 

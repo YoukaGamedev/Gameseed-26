@@ -12,9 +12,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 6b7f871ac7c411b40a39c2adec1ec6b1, type: 3}
   m_Name: Eskrim
   m_EditorClassIdentifier: 
-  Id: item_EsKrim
+  Id: item_eskrim
   DisplayName: Ice Cream
   Description: Ice Cream Buatan Mas rusdi
-  Icon: {fileID: 21300000, guid: 40b0361a6c5b2774081db21a6641885b, type: 3}
+  Icon: {fileID: 21300000, guid: ab89425a78f67914cab703927cbbbc97, type: 3}
   Stackable: 1
-  Category: Default
+  Category: Food

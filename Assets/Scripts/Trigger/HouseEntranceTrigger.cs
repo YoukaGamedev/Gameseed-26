@@ -4,31 +4,26 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// HouseEntranceTrigger - Trigger area di scene kota/outdoor yang memicu
-/// transisi ke scene rumah saat player memasukinya.
+/// HouseEntranceTrigger - Trigger area di scene kota yang memicu transisi
+/// ke scene rumah dengan loading screen via GameManager.
 ///
 /// FLOW:
-///   1. Player masuk trigger collider
-///   2. Fade out layar ke hitam (pakai FadeOverlay, sama seperti IntroCutscene)
-///   3. Broadcast GameEvents.PlayerEnteringHouse()
-///   4. SceneManager.LoadScene(HouseSceneName)
-///   5. Scene rumah mendeteksi via HouseSceneInitializer, lakukan fade in
-///
-/// CARA PAKAI:
-///   - Attach ke GameObject invisible (trigger collider) di pintu rumah
-///   - Assign FadeOverlay (Image fullscreen hitam, sama yang dipakai IntroCutscene)
-///   - Isi HouseSceneName sesuai nama scene di Build Settings
-///   - Pastikan scene rumah sudah ditambahkan di File > Build Settings
-///
-/// SYARAT OBJECTIVE:
-///   Kalau RequireKaset = true, trigger hanya aktif jika player punya item
-///   dengan Id "kaset_bonus" di inventory (sudah beli es krim dan dapat kaset).
+///   1. Player masuk trigger -> cek syarat inventory (kaset)
+///   2. Fade out ke hitam
+///   3. GameManager.LoadScene(HouseSceneName) dipanggil
+///      -> GameManager load LoadingScene terlebih dahulu
+///      -> LoadingScreenUI subscribe ke GameManager.OnLoadingProgress & OnGameLoaded
+///      -> GameManager async load HouseSceneName di background
+///      -> progress di-broadcast ke LoadingScreenUI lewat GameManager.OnLoadingProgress
+///      -> Selesai -> GameManager.OnGameLoaded -> LoadingScreenUI fade out -> scene aktif
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class HouseEntranceTrigger : MonoBehaviour
 {
     [Header("Scene")]
-    [Tooltip("Nama scene rumah persis seperti di Build Settings")]
+    [Tooltip("Build index scene rumah di File > Build Settings. Lihat urutan list scene di sana.")]
+    public int HouseSceneBuildIndex = 3;
+    [Tooltip("Nama scene (untuk referensi/debug saja, tidak dipakai untuk load)")]
     public string HouseSceneName = "House";
 
     [Header("Player")]
@@ -36,20 +31,19 @@ public class HouseEntranceTrigger : MonoBehaviour
 
     [Header("Syarat Masuk (opsional)")]
     [Tooltip("Kalau true, player harus punya kaset dulu di inventory sebelum bisa masuk rumah")]
-    public bool  RequireKaset     = true;
+    public bool   RequireKaset     = true;
     [Tooltip("Id item kaset di InventoryItemData (harus sama persis)")]
-    public string KasetItemId     = "kaset_bonus";
+    public string KasetItemId      = "kaset_bonus";
     [Tooltip("Pesan yang muncul saat player belum punya kaset")]
     public string NotYetPromptText = "Kamu belum punya kaset. Cari dulu!";
 
     [Header("Fade Overlay")]
-    [Tooltip("Image fullscreen hitam untuk fade (reuse dari IntroCutscene / Canvas utama)")]
+    [Tooltip("Image fullscreen hitam untuk fade out sebelum loading screen muncul")]
     public Image FadeOverlay;
-    [Tooltip("Durasi fade out sebelum load scene (detik)")]
-    public float FadeOutDuration = 0.8f;
+    [Tooltip("Durasi fade out ke hitam sebelum GameManager.LoadScene dipanggil (detik)")]
+    public float FadeOutDuration = 0.6f;
 
     [Header("Audio")]
-    [Tooltip("Suara pintu terbuka / masuk rumah (opsional)")]
     public AudioClip DoorSfx;
 
     // Internal
@@ -60,7 +54,6 @@ public class HouseEntranceTrigger : MonoBehaviour
     {
         if (_triggered || !other.CompareTag(PlayerTag)) return;
 
-        // Cek syarat inventory
         if (RequireKaset && InventorySystem.Instance != null)
         {
             if (!InventorySystem.Instance.HasItem(KasetItemId))
@@ -75,7 +68,7 @@ public class HouseEntranceTrigger : MonoBehaviour
         StartCoroutine(TransitionRoutine());
     }
 
-    // ── Transition Coroutine ──────────────────────────────────────────────────
+    // ── Transition ────────────────────────────────────────────────────────────
     private IEnumerator TransitionRoutine()
     {
         // Matikan kontrol player selama transisi
@@ -88,14 +81,19 @@ public class HouseEntranceTrigger : MonoBehaviour
         if (DoorSfx != null)
             AudioManager.Instance?.PlaySFX(DoorSfx);
 
-        // Broadcast: player mau masuk rumah
         GameEvents.PlayerEnteringHouse();
 
-        // Fade out ke hitam
+        // Fade out ke hitam dulu sebelum loading screen muncul
         yield return StartCoroutine(FadeTo(1f, FadeOutDuration));
 
-        // Load scene rumah
-        SceneManager.LoadScene(HouseSceneName);
+        if (HouseSceneBuildIndex >= 0)
+        {
+            GameManager.Instance?.LoadGame(HouseSceneBuildIndex);
+        }
+        else
+        {
+            Debug.LogError($"[HouseEntranceTrigger] HouseSceneBuildIndex belum diisi di Inspector!");
+        }
     }
 
     // ── Fade Helper ───────────────────────────────────────────────────────────

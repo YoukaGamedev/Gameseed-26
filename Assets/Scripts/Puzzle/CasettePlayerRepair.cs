@@ -3,126 +3,206 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// CassettePlayerRepair - Orchestrator untuk keseluruhan mini-game perbaikan
-/// tape player. Mengelola urutan fase linear:
-///   Fase 1: Obeng (ScrewdriverPuzzle) - kendurkan baut/buka casing
-///   Fase 2: Tang  (PliersPuzzle)      - cabut pita/sampah yang nyangkut
-///   Selesai: tape player bisa dipakai -> GameEvents.RepairPuzzleCompleted()
+/// CassettePlayerRepair - Interactable tape player dengan sistem puzzle 2 fase.
+/// Mengimplementasikan highlight crosshair dan prompt UI seperti InteractableObject,
+/// tapi menggunakan OnTriggerEnter + Raycast hybrid supaya bisa detect hover.
 ///
-/// FLOW LENGKAP:
-///   1. Player mendekati TV/tape player (trigger area dengan script ini)
-///   2. Player tekan E -> cek inventory: punya obeng DAN tang?
-///      Kalau tidak -> tampilkan prompt peringatan, puzzle tidak dibuka
-///   3. Kalau punya -> buka PuzzlePanel (UIAnimator.Show)
-///   4. Mulai ScrewdriverPuzzle (Fase 1)
-///   5. Obeng selesai -> brief transisi -> mulai PliersPuzzle (Fase 2)
-///   6. Tang selesai -> animasi selesai -> GameEvents.RepairPuzzleCompleted()
-///   7. PuzzlePanel ditutup (UIAnimator.Hide)
-///
-/// CARA PAKAI:
-///   - Attach ke GameObject TV/tape player di scene rumah
-///   - Pastikan ada Collider trigger di area depan TV
-///   - Assign PuzzlePanel (root panel 2D puzzle), ScrewdriverPuzzle, PliersPuzzle
-///   - Assign PhaseLabel (text "Fase 1/2: Obeng", dll)
+/// FLOW:
+///   Player hover ke TV -> crosshair highlight + prompt muncul
+///   Player tekan E -> cek inventory obeng + tang
+///     Tidak punya -> debug prompt spesifik (kurang obeng / tang / keduanya)
+///     Punya -> buka puzzle panel
+///   Fase 1: ScrewdriverPuzzle (4 baut satu-satu)
+///   Transisi: animasi casing terbuka
+///   Fase 2: WirePuzzle (sambungkan kabel warna)
+///   Selesai -> GameEvents.RepairPuzzleCompleted()
 /// </summary>
-[RequireComponent(typeof(Collider))]
 public class CassettePlayerRepair : MonoBehaviour
 {
+    [Header("Interaction")]
+    public string  PlayerTag    = "Player";
+    public KeyCode InteractKey  = KeyCode.E;
+    public float   InteractRange = 2.8f;
+    [Tooltip("Tag kamera player untuk raycast hover detection")]
+    public string  CameraTag    = "MainCamera";
+
+    [Header("Prompt UI")]
+    [Tooltip("CanvasGroup prompt (sama seperti InteractionSystem punya)")]
+    public CanvasGroup PromptGroup;
+    public TMPro.TextMeshProUGUI PromptKeyText;
+    public TMPro.TextMeshProUGUI PromptLabelText;
+    public string  PromptText   = "Benerin Tape Player";
+    public float   PromptFadeSpeed = 8f;
+
+    [Header("Crosshair")]
+    [Tooltip("Image crosshair yang warnanya berubah saat hover")]
+    public Image CrosshairImage;
+    public Color CrosshairNormal = new Color(1f, 1f, 1f, 0.8f);
+    public Color CrosshairHover  = new Color(1f, 1f, 0.3f, 1f);
+
+    [Header("Highlight")]
+    [Tooltip("Renderer tape player untuk emission highlight saat di-hover")]
+    public Renderer[] HighlightRenderers;
+    private MaterialPropertyBlock _mpb;
+    private static readonly int _emissionID = Shader.PropertyToID("_EmissionColor");
+
     [Header("Puzzle Panel")]
-    [Tooltip("UIAnimator root panel puzzle 2D (fullscreen atau overlay)")]
     public UIAnimator PuzzleAnimator;
-    [Tooltip("Kalau tidak ada UIAnimator, root GameObject panel puzzle")]
     public GameObject PuzzlePanelRoot;
 
     [Header("Phases")]
     public ScrewdriverPuzzle ScrewdriverPhase;
-    public PliersPuzzle      PliersPhase;
+    public WirePuzzle        WirePhase;
+
+    [Header("Casing Animation")]
+    [Tooltip("Transform penutup/casing tape player yang animasinya terbuka ke bawah")]
+    public Transform CasingTransform;
+    [Tooltip("Rotasi target casing saat terbuka (misal X = 90 untuk buka ke bawah)")]
+    public Vector3   CasingOpenRotation  = new Vector3(90f, 0f, 0f);
+    [Tooltip("Durasi animasi casing terbuka (detik)")]
+    public float     CasingAnimDuration  = 0.8f;
 
     [Header("Phase Transition UI")]
-    [Tooltip("Label nama fase saat ini, misal 'Fase 1 / 2 — Obeng'")]
-    public Text  PhaseLabel;
-    [Tooltip("Panel/overlay transisi antar fase (optional, tampil sebentar lalu hilang)")]
+    public Text      PhaseLabel;
     public UIAnimator PhaseTransitionAnimator;
-    [Tooltip("Text di panel transisi, misal 'Casing terbuka! Sekarang gunakan tang.'")]
-    public Text  PhaseTransitionLabel;
-    [Tooltip("Durasi panel transisi ditampilkan sebelum fase berikutnya mulai (detik)")]
-    public float PhaseTransitionDuration = 1.5f;
+    public Text      PhaseTransitionLabel;
+    public float     PhaseTransitionDuration = 1.5f;
 
     [Header("Completion UI")]
-    [Tooltip("Panel sukses setelah semua fase selesai")]
     public UIAnimator CompletionAnimator;
-    [Tooltip("Durasi panel sukses ditampilkan sebelum puzzle ditutup")]
-    public float CompletionDisplayDuration = 2.0f;
+    public float      CompletionDisplayDuration = 2.0f;
 
     [Header("Inventory Check")]
-    [Tooltip("Id obeng di InventoryItemData")]
     public string ScrewdriverItemId = "obeng";
-    [Tooltip("Id tang di InventoryItemData")]
     public string PliersItemId      = "tang";
-    [Tooltip("Pesan kalau player belum punya semua tool")]
-    public string MissingToolsText  = "Kamu butuh obeng dan tang dulu!";
-
-    [Header("Player & Trigger")]
-    public string  PlayerTag   = "Player";
-    public KeyCode InteractKey = KeyCode.E;
-
-    [Header("Prompt UI")]
-    public GameObject PromptUI;
-    public string     PromptText = "Tekan E untuk benerin tape player";
 
     [Header("Audio")]
     public AudioClip OpenPuzzleSfx;
+    public AudioClip CasingOpenSfx;
     public AudioClip PhaseTransitionSfx;
     public AudioClip AllDoneSfx;
 
     // Internal
-    private bool _playerNearby   = false;
-    private bool _puzzleOpen     = false;
-    private bool _repairComplete = false;
-    private int  _currentPhase   = 0;  // 0=belum mulai, 1=obeng, 2=tang, 3=selesai
+    private bool   _puzzleOpen      = false;
+    private bool   _repairComplete  = false;
+    private bool   _isHovered       = false;
+    private float  _promptAlpha     = 0f;
+    private Camera _playerCamera;
 
-    // ── Trigger ───────────────────────────────────────────────────────────────
-    void OnTriggerEnter(Collider other)
+    // ── Init ──────────────────────────────────────────────────────────────────
+    void Awake()
     {
-        if (_repairComplete || !other.CompareTag(PlayerTag)) return;
-        _playerNearby = true;
-        SetPromptVisible(true);
+        _mpb = new MaterialPropertyBlock();
+
+        // Sembunyikan panel puzzle di awal
+        if (PuzzleAnimator != null)   PuzzleAnimator.HideImmediate();
+        else if (PuzzlePanelRoot != null) PuzzlePanelRoot.SetActive(false);
+
+        if (ScrewdriverPhase != null) ScrewdriverPhase.gameObject.SetActive(false);
+        if (WirePhase        != null) WirePhase.gameObject.SetActive(false);
+
+        if (PhaseTransitionAnimator != null) PhaseTransitionAnimator.HideImmediate();
+        if (CompletionAnimator      != null) CompletionAnimator.HideImmediate();
+
+        if (PromptGroup != null) PromptGroup.alpha = 0f;
     }
 
-    void OnTriggerExit(Collider other)
+    void Start()
     {
-        if (!other.CompareTag(PlayerTag)) return;
-        _playerNearby = false;
-        SetPromptVisible(false);
+        // Cari kamera player
+        var camGO = GameObject.FindWithTag(CameraTag);
+        if (camGO != null) _playerCamera = camGO.GetComponent<Camera>();
+        if (_playerCamera == null) _playerCamera = Camera.main;
     }
 
-    // ── Update: input interaksi ───────────────────────────────────────────────
+    // ── Update: Hover detection via raycast ───────────────────────────────────
     void Update()
     {
-        if (!_playerNearby || _puzzleOpen || _repairComplete) return;
+        if (_repairComplete) return;
 
-        if (Input.GetKeyDown(InteractKey))
+        DetectHover();
+        AnimatePrompt();
+
+        if (_isHovered && !_puzzleOpen && Input.GetKeyDown(InteractKey))
             TryOpenPuzzle();
 
-        // Escape menutup puzzle saat sedang buka
         if (_puzzleOpen && Input.GetKeyDown(KeyCode.Escape))
             ClosePuzzle(cancelled: true);
     }
 
-    // ── Buka Puzzle ───────────────────────────────────────────────────────────
+    private void DetectHover()
+    {
+        if (_playerCamera == null || _puzzleOpen) { SetHover(false); return; }
+
+        Ray ray = new Ray(_playerCamera.transform.position, _playerCamera.transform.forward);
+        bool hit = Physics.Raycast(ray, out RaycastHit hitInfo, InteractRange);
+
+        bool hovering = hit && (hitInfo.collider.gameObject == gameObject ||
+                                hitInfo.collider.transform.IsChildOf(transform));
+        SetHover(hovering);
+    }
+
+    private void SetHover(bool hover)
+    {
+        if (_isHovered == hover) return;
+        _isHovered = hover;
+
+        // Crosshair
+        if (CrosshairImage != null)
+            CrosshairImage.color = hover ? CrosshairHover : CrosshairNormal;
+
+        // Emission highlight
+        Color emitColor = hover ? new Color(0.25f, 0.25f, 0.05f) : Color.black;
+        if (HighlightRenderers != null)
+        {
+            foreach (var r in HighlightRenderers)
+            {
+                if (r == null) continue;
+                r.GetPropertyBlock(_mpb);
+                _mpb.SetColor(_emissionID, emitColor);
+                r.SetPropertyBlock(_mpb);
+            }
+        }
+
+        // Prompt text
+        if (PromptLabelText != null) PromptLabelText.text = PromptText;
+        if (PromptKeyText   != null) PromptKeyText.text   = "[E]";
+    }
+
+    private void AnimatePrompt()
+    {
+        float target = (_isHovered && !_puzzleOpen && !_repairComplete) ? 1f : 0f;
+        _promptAlpha = Mathf.Lerp(_promptAlpha, target, PromptFadeSpeed * Time.deltaTime);
+        if (PromptGroup != null) PromptGroup.alpha = _promptAlpha;
+    }
+
+    // ── Cek Inventory & Buka Puzzle ───────────────────────────────────────────
     private void TryOpenPuzzle()
     {
-        var inv = InventorySystem.Instance;
-
+        var inv       = InventorySystem.Instance;
         bool hasObeng = inv != null && inv.HasItem(ScrewdriverItemId);
         bool hasTang  = inv != null && inv.HasItem(PliersItemId);
 
-        if (!hasObeng || !hasTang)
+        if (!hasObeng && !hasTang)
         {
-            // Belum lengkap — tampilkan pesan
-            GameEvents.InteractPromptChanged(true, MissingToolsText);
-            StartCoroutine(HidePromptAfterDelay(2.5f));
+            Debug.Log("[CassettePlayerRepair] Player tidak punya obeng DAN tang.");
+            GameEvents.InteractPromptChanged(true, "Kamu butuh obeng dan tang dulu!");
             GameEvents.CassettePlayerBroken();
+            StartCoroutine(HidePromptAfterDelay(2.5f));
+            return;
+        }
+        if (!hasObeng)
+        {
+            Debug.Log("[CassettePlayerRepair] Player tidak punya obeng.");
+            GameEvents.InteractPromptChanged(true, "Kamu butuh obeng untuk membuka bautnya!");
+            StartCoroutine(HidePromptAfterDelay(2.5f));
+            return;
+        }
+        if (!hasTang)
+        {
+            Debug.Log("[CassettePlayerRepair] Player tidak punya tang (pliers).");
+            GameEvents.InteractPromptChanged(true, "Kamu butuh tang untuk menyambung kabelnya!");
+            StartCoroutine(HidePromptAfterDelay(2.5f));
             return;
         }
 
@@ -132,12 +212,8 @@ public class CassettePlayerRepair : MonoBehaviour
     private void OpenPuzzle()
     {
         _puzzleOpen = true;
-        SetPromptVisible(false);
+        SetHover(false);
 
-        if (OpenPuzzleSfx != null)
-            AudioManager.Instance?.PlaySFX(OpenPuzzleSfx);
-
-        // Matikan kontrol player selama puzzle
         if (FirstPersonController.Instance != null)
         {
             FirstPersonController.Instance.CanMove = false;
@@ -145,14 +221,15 @@ public class CassettePlayerRepair : MonoBehaviour
             FirstPersonController.Instance.LockCursor(false);
         }
 
+        if (OpenPuzzleSfx != null) AudioManager.Instance?.PlaySFX(OpenPuzzleSfx);
         GameEvents.RepairPuzzleStarted();
 
-        // Tampilkan panel puzzle
         StartCoroutine(OpenPuzzleRoutine());
     }
 
     private IEnumerator OpenPuzzleRoutine()
     {
+        // Tampilkan panel puzzle
         if (PuzzleAnimator != null)
         {
             bool shown = false;
@@ -164,20 +241,13 @@ public class CassettePlayerRepair : MonoBehaviour
             PuzzlePanelRoot.SetActive(true);
         }
 
-        // Sembunyikan fase tang dulu (akan aktif setelah fase obeng selesai)
-        if (PliersPhase != null)
-            PliersPhase.gameObject.SetActive(false);
-
         StartScrewdriverPhase();
     }
 
-    // ── Fase 1: Obeng ─────────────────────────────────────────────────────────
+    // ── Fase 1: Obeng (4 baut) ────────────────────────────────────────────────
     private void StartScrewdriverPhase()
     {
-        _currentPhase = 1;
-
-        if (PhaseLabel != null)
-            PhaseLabel.text = "Fase 1 / 2  —  Kendurkan Baut";
+        if (PhaseLabel != null) PhaseLabel.text = "Fase 1 / 2  —  Buka Baut Casing";
 
         if (ScrewdriverPhase != null)
         {
@@ -194,25 +264,46 @@ public class CassettePlayerRepair : MonoBehaviour
             ScrewdriverPhase.OnPhaseCompleted -= HandleScrewdriverDone;
             ScrewdriverPhase.Deactivate();
         }
-
-        StartCoroutine(TransitionToPliersPhase());
+        StartCoroutine(CasingOpenThenTransition());
     }
 
-    // ── Transisi Obeng -> Tang ────────────────────────────────────────────────
-    private IEnumerator TransitionToPliersPhase()
+    // ── Animasi Casing Terbuka ────────────────────────────────────────────────
+    private IEnumerator CasingOpenThenTransition()
     {
-        if (PhaseTransitionSfx != null)
-            AudioManager.Instance?.PlaySFX(PhaseTransitionSfx);
+        // Animasi casing tape player terbuka ke bawah
+        if (CasingTransform != null)
+        {
+            if (CasingOpenSfx != null) AudioManager.Instance?.PlaySFX(CasingOpenSfx);
 
-        // Sembunyikan panel obeng
-        if (ScrewdriverPhase != null)
-            ScrewdriverPhase.gameObject.SetActive(false);
+            Quaternion startRot = CasingTransform.localRotation;
+            Quaternion endRot   = Quaternion.Euler(CasingOpenRotation);
+            float t = 0f;
 
-        // Tampilkan panel transisi kalau ada
+            while (t < CasingAnimDuration)
+            {
+                t += Time.deltaTime;
+                float n = Mathf.SmoothStep(0f, 1f, t / CasingAnimDuration);
+                CasingTransform.localRotation = Quaternion.Lerp(startRot, endRot, n);
+                yield return null;
+            }
+
+            CasingTransform.localRotation = endRot;
+        }
+
+        yield return StartCoroutine(TransitionToWirePhase());
+    }
+
+    // ── Transisi ke Fase 2 ────────────────────────────────────────────────────
+    private IEnumerator TransitionToWirePhase()
+    {
+        if (PhaseTransitionSfx != null) AudioManager.Instance?.PlaySFX(PhaseTransitionSfx);
+
+        if (ScrewdriverPhase != null) ScrewdriverPhase.gameObject.SetActive(false);
+
         if (PhaseTransitionAnimator != null)
         {
             if (PhaseTransitionLabel != null)
-                PhaseTransitionLabel.text = "Casing terbuka! Sekarang gunakan tang untuk mencabut benda yang nyangkut.";
+                PhaseTransitionLabel.text = "Casing terbuka! Sambungkan kabel sesuai warna.";
 
             bool shown = false;
             PhaseTransitionAnimator.Show(() => shown = true);
@@ -228,49 +319,40 @@ public class CassettePlayerRepair : MonoBehaviour
             yield return new WaitForSeconds(0.5f);
         }
 
-        StartPliersPhase();
+        StartWirePhase();
     }
 
-    // ── Fase 2: Tang ──────────────────────────────────────────────────────────
-    private void StartPliersPhase()
+    // ── Fase 2: Wire Puzzle ───────────────────────────────────────────────────
+    private void StartWirePhase()
     {
-        _currentPhase = 2;
+        if (PhaseLabel != null) PhaseLabel.text = "Fase 2 / 2  —  Sambungkan Kabel";
 
-        if (PhaseLabel != null)
-            PhaseLabel.text = "Fase 2 / 2  —  Cabut Benda Nyangkut";
-
-        if (PliersPhase != null)
+        if (WirePhase != null)
         {
-            PliersPhase.gameObject.SetActive(true);
-            PliersPhase.OnPhaseCompleted += HandlePliersDone;
-            PliersPhase.Activate();
+            WirePhase.gameObject.SetActive(true);
+            WirePhase.OnPhaseCompleted += HandleWireDone;
+            WirePhase.Activate();
         }
     }
 
-    private void HandlePliersDone()
+    private void HandleWireDone()
     {
-        if (PliersPhase != null)
+        if (WirePhase != null)
         {
-            PliersPhase.OnPhaseCompleted -= HandlePliersDone;
-            PliersPhase.Deactivate();
+            WirePhase.OnPhaseCompleted -= HandleWireDone;
+            WirePhase.Deactivate();
         }
-
         StartCoroutine(CompleteRepairRoutine());
     }
 
     // ── Selesai ───────────────────────────────────────────────────────────────
     private IEnumerator CompleteRepairRoutine()
     {
-        _currentPhase   = 3;
         _repairComplete = true;
 
-        if (AllDoneSfx != null)
-            AudioManager.Instance?.PlaySFX(AllDoneSfx);
+        if (AllDoneSfx != null) AudioManager.Instance?.PlaySFX(AllDoneSfx);
+        if (PhaseLabel  != null) PhaseLabel.text = "Tape player berhasil diperbaiki!";
 
-        if (PhaseLabel != null)
-            PhaseLabel.text = "Tape player berhasil diperbaiki!";
-
-        // Tampilkan completion panel kalau ada
         if (CompletionAnimator != null)
         {
             bool shown = false;
@@ -288,7 +370,6 @@ public class CassettePlayerRepair : MonoBehaviour
         }
 
         ClosePuzzle(cancelled: false);
-
         GameEvents.RepairPuzzleCompleted();
     }
 
@@ -297,17 +378,8 @@ public class CassettePlayerRepair : MonoBehaviour
     {
         _puzzleOpen = false;
 
-        // Nonaktifkan sub-panels yang masih aktif
-        if (ScrewdriverPhase != null)
-        {
-            ScrewdriverPhase.Deactivate();
-            ScrewdriverPhase.gameObject.SetActive(false);
-        }
-        if (PliersPhase != null)
-        {
-            PliersPhase.Deactivate();
-            PliersPhase.gameObject.SetActive(false);
-        }
+        if (ScrewdriverPhase != null) { ScrewdriverPhase.Deactivate(); ScrewdriverPhase.gameObject.SetActive(false); }
+        if (WirePhase        != null) { WirePhase.Deactivate();        WirePhase.gameObject.SetActive(false); }
 
         StartCoroutine(ClosePuzzleRoutine(cancelled));
     }
@@ -325,7 +397,6 @@ public class CassettePlayerRepair : MonoBehaviour
             PuzzlePanelRoot.SetActive(false);
         }
 
-        // Kembalikan kontrol player
         if (FirstPersonController.Instance != null)
         {
             FirstPersonController.Instance.CanMove = true;
@@ -333,17 +404,7 @@ public class CassettePlayerRepair : MonoBehaviour
             FirstPersonController.Instance.LockCursor(true);
         }
 
-        if (cancelled)
-            GameEvents.RepairPuzzleCancelled();
-    }
-
-    // ── Helper ────────────────────────────────────────────────────────────────
-    private void SetPromptVisible(bool visible)
-    {
-        if (PromptUI != null)
-            PromptUI.SetActive(visible);
-
-        GameEvents.InteractPromptChanged(visible, PromptText);
+        if (cancelled) GameEvents.RepairPuzzleCancelled();
     }
 
     private IEnumerator HidePromptAfterDelay(float delay)

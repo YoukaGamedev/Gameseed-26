@@ -55,7 +55,11 @@ public class InventorySlotUI : MonoBehaviour
         if (EmptyVisual != null)
             EmptyVisual.SetActive(!hasItem);
 
-        _button.interactable = hasItem;
+        if (_button == null)
+            _button = GetComponent<Button>();
+
+        if (_button != null)
+            _button.interactable = hasItem;
     }
 
     /// <summary>Set slot ini sebagai slot kosong (placeholder estetika grid).</summary>

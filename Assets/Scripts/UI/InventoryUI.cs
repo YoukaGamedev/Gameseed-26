@@ -58,8 +58,19 @@ public class InventoryUI : MonoBehaviour
 
         foreach (var slotData in InventorySystem.Instance.Slots)
         {
-            var slotUI = Instantiate(SlotPrefab, SlotContainer);
-            slotUI.Setup(slotData, OnSlotClicked);
+            if (slotData == null || slotData.Item == null)
+                continue;
+
+            var slotUI = Instantiate(
+                SlotPrefab,
+                SlotContainer
+            );
+
+            slotUI.Setup(
+                slotData,
+                OnSlotClicked
+            );
+
             _spawnedSlots.Add(slotUI);
         }
 

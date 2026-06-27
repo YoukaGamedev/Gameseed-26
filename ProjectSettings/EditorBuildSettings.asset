@@ -18,6 +18,9 @@ EditorBuildSettings:
     path: Assets/Scenes/GameScene.unity
     guid: a4f125c7279bda042849a4448e391051
   - enabled: 1
+    path: Assets/Scenes/HouseScene.unity
+    guid: be8441fdbb1c14b49a274aab7a039f50
+  - enabled: 1
     path: Assets/Scenes/Credits.unity
     guid: 649bf2b93361b5640a7529ae36385052
   m_configObjects:

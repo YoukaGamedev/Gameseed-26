@@ -3,66 +3,52 @@ using UnityEngine;
 
 /// <summary>
 /// IceCreamStallTrigger - Trigger collider untuk area kedai es krim.
-///
-/// FLOW:
-///   1. Player MASUK trigger collider -> GameEvents.PlayerReachedIceCreamStall()
-///      + tampilkan prompt "Tekan E untuk beli es krim"
-///   2. Selama player di DALAM area, tekan E -> Purchase()
-///      -> GameEvents.IceCreamPurchased()
-///      -> beri reward kaset bonus -> GameEvents.BonusKasetReceived()
-///   3. Player KELUAR trigger -> GameEvents.PlayerLeftIceCreamStall()
-///      + sembunyikan prompt (kalau belum beli)
+/// Script ini hanya mengurus deteksi area enter/exit dan logika beli.
+/// Item masuk inventory via InventorySystem, semua komunikasi via GameEvents.
 ///
 /// CARA PAKAI:
-///   - Attach ke GameObject kedai es krim (atau child-nya)
-///   - Pastikan ada Collider dengan "Is Trigger" = true
-///   - Pastikan Player punya tag "Player" (atau ganti PlayerTag di Inspector)
-///   - Assign InteractPromptUI kalau mau script ini langsung kontrol UI prompt,
-///     ATAU biarkan kosong dan dengarkan GameEvents.OnInteractPromptChanged
-///     dari script UI terpisah.
+///   - Attach ke GameObject kedai es krim, pastikan Collider Is Trigger = true
+///   - Assign EsKrimItemData dan KasetItemData di Inspector
+///   - Untuk interaksi E yang lebih kompleks (dialog sebelum beli), attach
+///     InteractableObject terpisah di counter/NPC kasir dengan Mode = DialogThenCollect
 /// </summary>
 [RequireComponent(typeof(Collider))]
 public class IceCreamStallTrigger : MonoBehaviour
 {
     [Header("Setup")]
-    [Tooltip("Tag GameObject player")]
-    public string PlayerTag = "Player";
-    [Tooltip("Tombol untuk membeli es krim saat berada di dalam area")]
+    public string  PlayerTag   = "Player";
     public KeyCode InteractKey = KeyCode.E;
 
-    [Header("Prompt UI (opsional, kalau mau dikontrol langsung dari sini)")]
-    [Tooltip("GameObject UI prompt 'Tekan E untuk beli es krim', boleh dikosongkan")]
+    [Header("Inventory Items")]
+    [Tooltip("Item es krim — masuk inventory saat beli")]
+    public InventoryItemData EsKrimItemData;
+    [Tooltip("Item kaset bonus — masuk inventory setelah RewardDelay")]
+    public InventoryItemData KasetItemData;
+
+    [Header("Prompt UI (opsional)")]
     public GameObject InteractPromptUI;
-    [Tooltip("Teks yang ditampilkan pada prompt")]
-    public string PromptText = "Tekan E untuk beli es krim";
+    public string     PromptText = "Tekan E untuk beli es krim";
 
-    [Header("Reward")]
-    [Tooltip("Delay sebelum reward kaset diberikan setelah pembelian (detik)")]
-    public float RewardDelay = 0.5f;
-    [Tooltip("Hanya bisa beli sekali (true) atau berkali-kali (false, buat testing)")]
-    public bool  PurchaseOnlyOnce = true;
+    [Header("Timing")]
+    public float PurchaseDuration  = 1f;
+    public float RewardDelay       = 0.5f;
+    public bool  PurchaseOnlyOnce  = true;
 
-    [Header("Purchase")]
-    public float PurchaseDuration = 1f;
-
-    [Header("Audio (opsional)")]
+    [Header("Audio")]
     public AudioClip PurchaseSfx;
     public AudioClip RewardSfx;
 
     // Internal
-    private bool _playerInside  = false;
-    private bool _hasPurchased  = false;
+    private bool _playerInside       = false;
+    private bool _hasPurchased       = false;
     private bool _objectiveTriggered = false;
-    private bool _isPurchasing;
+    private bool _isPurchasing       = false;
 
-    // ── Trigger Enter/Exit ────────────────────────────────────────────────────
-    private void OnTriggerEnter(Collider other)
+    // ── Trigger ───────────────────────────────────────────────────────────────
+    public void OnTriggerEnter(Collider other)
     {
-        if (!other.CompareTag(PlayerTag))
-            return;
-
-        if (_hasPurchased && PurchaseOnlyOnce)
-            return;
+        if (!other.CompareTag(PlayerTag)) return;
+        if (_hasPurchased && PurchaseOnlyOnce) return;
 
         _playerInside = true;
 
@@ -75,64 +61,52 @@ public class IceCreamStallTrigger : MonoBehaviour
         SetPromptVisible(true);
     }
 
-    private void OnTriggerExit(Collider other)
+    void OnTriggerExit(Collider other)
     {
         if (!other.CompareTag(PlayerTag)) return;
 
         _playerInside = false;
-
         GameEvents.PlayerLeftIceCreamStall();
         SetPromptVisible(false);
     }
 
-    // ── Update: dengarkan input beli ─────────────────────────────────────────
-    private void Update()
+    // ── Update ────────────────────────────────────────────────────────────────
+    void Update()
     {
-        if (!_playerInside)
-            return;
-
-        if (_hasPurchased && PurchaseOnlyOnce)
-            return;
-
-        if (_isPurchasing)
-            return;
+        if (!_playerInside)                    return;
+        if (_hasPurchased && PurchaseOnlyOnce) return;
+        if (_isPurchasing)                     return;
 
         if (Input.GetKeyDown(InteractKey))
-        {
             StartCoroutine(PurchaseRoutine());
-        }
     }
 
     private IEnumerator PurchaseRoutine()
     {
         _isPurchasing = true;
-
         SetPromptVisible(false);
 
         yield return new WaitForSeconds(PurchaseDuration);
 
         Purchase();
-
         _isPurchasing = false;
     }
 
-    // ── Purchase Logic ────────────────────────────────────────────────────────
-    private void Purchase()
+    // ── Purchase ──────────────────────────────────────────────────────────────
+    public void Purchase()
     {
         _hasPurchased = true;
-
         SetPromptVisible(false);
 
         if (PurchaseSfx != null)
             AudioManager.Instance?.PlaySFX(PurchaseSfx);
 
+        if (EsKrimItemData != null && InventorySystem.Instance != null)
+            InventorySystem.Instance.AddItem(EsKrimItemData, 1);
+
         GameEvents.IceCreamPurchased();
 
-        // Beri reward kaset setelah sedikit delay (biar ada "jeda" terasa natural)
-        if (RewardDelay > 0f)
-            Invoke(nameof(GiveRewardKaset), RewardDelay);
-        else
-            GiveRewardKaset();
+        GiveRewardKaset();
     }
 
     private void GiveRewardKaset()
@@ -140,16 +114,19 @@ public class IceCreamStallTrigger : MonoBehaviour
         if (RewardSfx != null)
             AudioManager.Instance?.PlaySFX(RewardSfx);
 
+        if (KasetItemData != null && InventorySystem.Instance != null)
+            InventorySystem.Instance.AddItem(KasetItemData, 1);
+
         GameEvents.BonusKasetReceived();
+        GameEvents.ItemCollected(KasetItemData != null ? KasetItemData.Id : "kaset_bonus");
     }
 
-    // ── Prompt Helper ────────────────────────────────────────────────────────
-    private void SetPromptVisible(bool visible)
+    // ── Prompt ────────────────────────────────────────────────────────────────
+    void SetPromptVisible(bool visible)
     {
         if (InteractPromptUI != null)
             InteractPromptUI.SetActive(visible);
 
-        // Broadcast juga lewat event, supaya UI terpisah (kalau ada) bisa dengarkan
-        GameEvents.InteractPromptChanged(visible, PromptText);
+        GameEvents.InteractPromptChanged(visible, visible ? PromptText : "");
     }
 }

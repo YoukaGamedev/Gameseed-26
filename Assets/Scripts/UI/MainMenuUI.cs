@@ -266,6 +266,7 @@ public class MainMenuUI : MonoBehaviour
         ButtonPanel?.Hide();
         StartCoroutine(FadeOverlayTo(1f, FadeOutDuration, () =>
         {
+            AudioListener.volume = 0f;
             GameManager.Instance?.LoadGame(GameManager.SCENE_GAME);
         }));
     }

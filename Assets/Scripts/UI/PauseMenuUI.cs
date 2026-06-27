@@ -43,11 +43,13 @@ public class PauseMenuUI : MonoBehaviour
 
     [Header("Inventory Panel")]
     [Tooltip("Root panel inventory — assign UIAnimator di sini kalau ada, atau InventoryPanelRoot saja")]
-    public UIAnimator  InventoryAnimator;   // ← BARU (opsional)
+    public UIAnimator  InventoryAnimator;
     [Tooltip("Fallback kalau tidak ada UIAnimator: GameObject root panel inventory")]
-    public GameObject  InventoryPanelRoot;  // ← BARU
+    public GameObject  InventoryPanelRoot;
     [Tooltip("Referensi ke komponen InventoryUI untuk memanggil Refresh() saat panel dibuka")]
-    public InventoryUI InventoryUIComponent; // ← BARU
+    public InventoryUI InventoryUIComponent;
+    [Tooltip("Tombol X / tutup di dalam panel inventory")]
+    public Button      BtnCloseInventory;
 
     [Header("Audio")]
     public AudioClip OpenSFX;
@@ -58,7 +60,7 @@ public class PauseMenuUI : MonoBehaviour
     private bool         _isPaused;
     private bool         _initialized;
     private bool         _listenersWired;
-    private bool         _inventoryOpen;   // ← BARU: track state inventory panel
+    private bool         _inventoryOpen;
 
     private enum QuitTarget { Desktop, MainMenu }
     private QuitTarget _pendingQuit;
@@ -125,7 +127,8 @@ public class PauseMenuUI : MonoBehaviour
         BtnResume?.onClick.AddListener(OnResume);
         BtnSettings?.onClick.AddListener(OnSettings);
         BtnCredits?.onClick.AddListener(OnCredits);
-        BtnInventory?.onClick.AddListener(OnInventory);   // ← BARU
+        BtnInventory?.onClick.AddListener(OnInventory);
+        BtnCloseInventory?.onClick.AddListener(CloseInventory);  // tombol X di dalam panel inventory
         BtnQuitToMenu?.onClick.AddListener(OnQuitToMenu);
         BtnQuitToDesktop?.onClick.AddListener(OnQuitToDesktop);
         BtnConfirmYes?.onClick.AddListener(OnConfirmQuit);

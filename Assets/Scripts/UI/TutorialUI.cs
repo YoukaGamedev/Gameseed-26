@@ -282,9 +282,7 @@ public class TutorialUI : MonoBehaviour
             PanelRoot.SetActive(false);
         }
 
-        // Beritahu sistem lain (ObjectiveSystem) bahwa tutorial sudah kelar.
-        // Dipanggil SETELAH animasi hide selesai supaya panel objective tidak
-        // tumpang-tindih dengan panel tutorial yang masih beranimasi keluar.
+
         Debug.Log("[TutorialUI] Memanggil GameEvents.TutorialCompleted()");
         GameEvents.TutorialCompleted();
     }

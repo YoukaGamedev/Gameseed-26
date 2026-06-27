@@ -1,9 +1,24 @@
 fileFormatVersion: 2
-guid: 2f53bc5a40c0ecd4baa43943bc2732ac
+guid: 972834c21b9b2d749aaf7921c59c1e28
 ModelImporter:
   serializedVersion: 22200
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: KASUR
+    second: {fileID: 2100000, guid: 15802bc6d3214a4448600bacb3e4f4f4, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: SELIMUT
+    second: {fileID: 2100000, guid: 4313472d3ecd3a74d8c08d2d851cf45f, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: TEMPAT TIDUR
+    second: {fileID: 2100000, guid: 4a6a4c7f4de30ff48b51f076ecf0e6b5, type: 2}
   materials:
     materialImportMode: 2
     materialName: 0
@@ -34,7 +49,7 @@ ModelImporter:
   meshes:
     lODScreenPercentages: []
     globalScale: 1
-    meshCompression: 1
+    meshCompression: 0
     addColliders: 0
     useSRGBMaterialColor: 1
     sortHierarchyByName: 1

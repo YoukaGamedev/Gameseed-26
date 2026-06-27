@@ -48,23 +48,46 @@ public class InventorySystem : MonoBehaviour
     /// <summary>Tambahkan item ke inventory. Kalau Stackable dan sudah ada, quantity ditambah.</summary>
     public void AddItem(InventoryItemData item, int quantity = 1)
     {
-        if (item == null || quantity <= 0) return;
-
-        if (item.Stackable)
+        if (item == null)
         {
-            var existing = FindSlot(item.Id);
-            if (existing != null)
-            {
-                existing.Quantity += quantity;
-                BroadcastChanged();
-                LogIfNeeded($"+{quantity} {item.DisplayName} (total: {existing.Quantity})");
-                return;
-            }
+            Debug.LogError("AddItem: item NULL");
+            return;
         }
 
-        _slots.Add(new InventorySlotData(item, quantity));
+        if (quantity <= 0)
+            quantity = 1;
+
+        Debug.Log(
+            $"ADD ITEM => " +
+            $"ID:{item.Id} | " +
+            $"NAME:{item.DisplayName} | " +
+            $"QTY:{quantity}"
+        );
+
+        InventorySlotData existing = FindSlot(item.Id);
+
+        if (existing != null && item.Stackable)
+        {
+            existing.Quantity += quantity;
+
+            Debug.Log(
+                $"STACK => {item.DisplayName} " +
+                $"TOTAL:{existing.Quantity}"
+            );
+        }
+        else
+        {
+            InventorySlotData newSlot =
+                new InventorySlotData(item, quantity);
+
+            _slots.Add(newSlot);
+
+            Debug.Log(
+                $"NEW SLOT => {item.DisplayName}"
+            );
+        }
+
         BroadcastChanged();
-        LogIfNeeded($"+{quantity} {item.DisplayName} (item baru)");
     }
 
     // ── Public API: Remove ───────────────────────────────────────────────────
