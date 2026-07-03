@@ -78,11 +78,9 @@ public class InteractableObject : MonoBehaviour
     // ── Inspector: Dialog ─────────────────────────────────────────────────────
     [Header("Dialog (opsional)")]
     [Tooltip("Dialog yang ditampilkan. Wajib diisi untuk mode Dialog*.")]
-    public DialogData Dialog;
 
     // ── Inspector: Collect Item ───────────────────────────────────────────────
     [Header("Collect Item (untuk mode CollectItem / DialogThenCollect / DialogAndCollect)")]
-    [Tooltip("Daftar item yang masuk inventory sekaligus saat diinteraksi. Bisa lebih dari 1 jenis item.")]
     public CollectEntry[] Items = new CollectEntry[0];
     [Tooltip("Opsional: efek partikel yang di-spawn saat item dipungut")]
     public GameObject PickupVfx;
@@ -137,31 +135,12 @@ public class InteractableObject : MonoBehaviour
         // Jalankan mode
         switch (Mode)
         {
-            case InteractMode.DialogOnly:
-                PlayDialog();
-                break;
-
             case InteractMode.CollectItem:
                 DoCollectItem();
                 break;
 
             case InteractMode.TriggerEvent:
                 DoFireEvent();
-                break;
-
-            case InteractMode.DialogThenCollect:
-                PlayDialog();
-                ListenDialogFinished(DoCollectItem);
-                break;
-
-            case InteractMode.DialogThenEvent:
-                PlayDialog();
-                ListenDialogFinished(DoFireEvent);
-                break;
-
-            case InteractMode.DialogAndCollect:
-                PlayDialog();
-                DoCollectItem();
                 break;
         }
 
@@ -170,32 +149,6 @@ public class InteractableObject : MonoBehaviour
 
         if (!Repeatable)
             IsInteractable = false;
-    }
-
-    // ── Dialog ────────────────────────────────────────────────────────────────
-    private void PlayDialog()
-    {
-        if (Dialog != null)
-            DialogManager.Instance?.StartDialog(Dialog);
-    }
-
-    /// <summary>Subscribe ke OnDialogFinished sekali, lalu jalankan action dan unsubscribe.</summary>
-    private void ListenDialogFinished(Action action)
-    {
-        if (Dialog == null)
-        {
-            // Tidak ada dialog — langsung jalankan action sekarang
-            action?.Invoke();
-            return;
-        }
-
-        Action wrapper = null;
-        wrapper = () =>
-        {
-            DialogManager.OnDialogFinished -= wrapper;
-            action?.Invoke();
-        };
-        DialogManager.OnDialogFinished += wrapper;
     }
 
     // ── Collect Item ──────────────────────────────────────────────────────────

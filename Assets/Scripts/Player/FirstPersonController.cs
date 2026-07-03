@@ -90,7 +90,7 @@ public class FirstPersonController : MonoBehaviour
         Instance = this;
 
         rb = GetComponent<Rigidbody>();
-        rb.freezeRotation = true; // rotasi yaw ditangani manual lewat Orientation/CameraRoot, bukan lewat fisika
+        rb.freezeRotation = true; 
 
         capsule = GetComponent<CapsuleCollider>();
         capsule.radius = CapsuleRadius;
@@ -154,28 +154,16 @@ public class FirstPersonController : MonoBehaviour
             if (Cursor.lockState != CursorLockMode.None)
             {
                 Cursor.lockState = CursorLockMode.None;
-                Cursor.visible   = true;
+                Cursor.visible = true;
             }
             return;
         }
 
+        HandleMouseLook();
+        MyInput();
+        HandleCrouchInput();
+
         HandleGroundCheck();
-
-        bool dialogActive = DialogManager.Instance != null &&
-                            DialogManager.Instance.IsDialogActive;
-
-        if (!dialogActive)
-        {
-            HandleMouseLook();
-            HandleCrouchInput();
-            MyInput();
-        }
-        else
-        {
-            horizontalInput = 0f;
-            verticalInput   = 0f;
-        }
-
         SpeedControl();
         HandleHeadBob();
         HandleFootsteps();

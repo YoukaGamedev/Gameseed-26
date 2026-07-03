@@ -219,8 +219,6 @@ public class SettingsManager : MonoBehaviour
             FirstPersonController.Instance.InvertY          = InvertY;
         }
 
-        if (!SubtitlesEnabled && DialogManager.Instance?.SubtitlePanel != null)
-            DialogManager.Instance.SubtitlePanel.alpha = 0f;
     }
 
     // ── Setters ───────────────────────────────────────────────────────────────
@@ -257,12 +255,6 @@ public class SettingsManager : MonoBehaviour
     public void SetMouseSensitivity(float s) { MouseSensitivity = s; ApplyGameplay(); }
     public void SetInvertY(bool b)           { InvertY = b; ApplyGameplay(); }
     public void SetLanguage(int i)           { LanguageIndex = i; }
-    public void SetSubtitles(bool b)
-    {
-        SubtitlesEnabled = b;
-        if (!b && DialogManager.Instance?.SubtitlePanel != null)
-            DialogManager.Instance.SubtitlePanel.alpha = 0f;
-    }
     public void SetUseController(bool b) { UseController = b; }
 
     public void ResetToDefaults()

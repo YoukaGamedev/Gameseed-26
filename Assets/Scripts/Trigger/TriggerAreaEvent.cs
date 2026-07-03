@@ -1,20 +1,6 @@
 using UnityEngine;
 
-/// <summary>
-/// TriggerAreaEvent - Fire GameEvent dan/atau UnityEvent otomatis saat player
-/// memasuki area trigger collider. Tidak perlu input apapun dari player.
-///
-/// CARA PAKAI:
-///   - Attach ke GameObject dengan Collider "Is Trigger" = true
-///   - Pilih EventType yang mau di-fire di Inspector
-///   - Opsional: sambungkan OnPlayerEntered UnityEvent ke method lain di scene
-///
-/// CONTOH PENGGUNAAN:
-///   - Area depan kedai es krim  -> EventType = PlayerReachedIceCreamStall
-///   - Area depan rumah          -> EventType = PlayerArrivedHome
-///   - Area depan TV di rumah    -> EventType = CassettePlayerBroken
-///   - Trigger custom (enable GameObject, play cutscene, dll) -> EventType = None + UnityEvent
-/// </summary>
+
 [RequireComponent(typeof(Collider))]
 public class TriggerAreaEvent : MonoBehaviour
 {

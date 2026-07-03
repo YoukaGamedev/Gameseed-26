@@ -70,10 +70,15 @@ public class UIAnimator : MonoBehaviour
     public void Show(System.Action onComplete = null)
     {
         EnsureInit();
+
+        // Aktifkan dulu sebelum StartCoroutine
+        // Coroutine tidak bisa jalan di inactive GameObject
         gameObject.SetActive(true);
+
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
         StopAnim();
+
         _animCoroutine = StartCoroutine(AnimateIn(() =>
         {
             _cg.interactable   = true;
@@ -88,6 +93,16 @@ public class UIAnimator : MonoBehaviour
         _cg.interactable   = false;
         _cg.blocksRaycasts = false;
         StopAnim();
+
+        // Kalau GameObject sudah inactive, tidak perlu animasi
+        // Langsung panggil callback dan return
+        if (!gameObject.activeSelf)
+        {
+            _cg.alpha = 0f;
+            onComplete?.Invoke();
+            return;
+        }
+
         _animCoroutine = StartCoroutine(AnimateOut(() =>
         {
             gameObject.SetActive(false);

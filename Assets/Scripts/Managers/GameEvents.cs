@@ -28,15 +28,6 @@ public static class GameEvents
     public static event Action OnTutorialCompleted;
     public static void TutorialCompleted() => OnTutorialCompleted?.Invoke();
 
-    // ── Objective: lifecycle umum ────────────────────────────────────────────
-    /// <summary>Dipanggil setiap objective baru dimulai. Param: ObjectiveData.</summary>
-    public static event Action<ObjectiveData> OnObjectiveStarted;
-    public static void ObjectiveStarted(ObjectiveData data) => OnObjectiveStarted?.Invoke(data);
-
-    /// <summary>Dipanggil setiap objective selesai. Param: ObjectiveData.</summary>
-    public static event Action<ObjectiveData> OnObjectiveCompleted;
-    public static void ObjectiveCompleted(ObjectiveData data) => OnObjectiveCompleted?.Invoke(data);
-
     // ── Objective spesifik: Es Krim ──────────────────────────────────────────
     /// <summary>Dipanggil saat player MASUK area kedai es krim (belum beli).</summary>
     public static event Action OnPlayerReachedIceCreamStall;
@@ -126,4 +117,18 @@ public static class GameEvents
     /// <summary>Dipanggil saat kaset berhasil diputar — akhir dari alur cerita.</summary>
     public static event Action OnCassettePlaybackStarted;
     public static void CassettePlaybackStarted() => OnCassettePlaybackStarted?.Invoke();
+
+    // ── Escape / Win ────────────────────────────────────────────────────────────
+    /// <summary>
+    /// Dipanggil saat player berhasil keluar dari area dan menyelesaikan chapter.
+    /// </summary>
+    public static event Action OnPlayerEscaped;
+
+    /// <summary>
+    /// Trigger ketika player berhasil kabur.
+    /// </summary>
+    public static void PlayerEscaped()
+    {
+        OnPlayerEscaped?.Invoke();
+    }
 }

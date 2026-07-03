@@ -6,7 +6,12 @@ public class AutoVerticalScrollSetup : MonoBehaviour
 {
     [Header("Content Layout")]
     public float spacing = 5f;
-    public RectOffset padding = new RectOffset(10, 10, 10, 10);
+
+    // FIX: jangan inisialisasi RectOffset langsung di field declaration.
+    // Unity melarang RectOffset (dan beberapa tipe lain) dibuat di
+    // constructor/field initializer MonoBehaviour. Inisialisasi
+    // dipindah ke Awake() lewat EnsurePadding().
+    public RectOffset padding;
 
     public bool controlChildWidth = true;
     public bool controlChildHeight = true;
@@ -30,18 +35,33 @@ public class AutoVerticalScrollSetup : MonoBehaviour
 
     private void Awake()
     {
+        EnsurePadding();
         Setup();
     }
 
     private void OnEnable()
     {
+        EnsurePadding();
         Setup();
         RefreshLayout();
+    }
+
+    /// <summary>
+    /// Buat RectOffset default di sini (bukan di field initializer)
+    /// supaya tidak melanggar batasan Unity.
+    /// </summary>
+    private void EnsurePadding()
+    {
+        if (padding == null)
+            padding = new RectOffset(10, 10, 10, 10);
     }
 
 #if UNITY_EDITOR
     private void OnValidate()
     {
+        // OnValidate juga bisa dipanggil sebelum Awake di editor,
+        // jadi pastikan padding sudah ada sebelum dipakai.
+        EnsurePadding();
         Setup();
         RefreshLayout();
     }
@@ -61,6 +81,8 @@ public class AutoVerticalScrollSetup : MonoBehaviour
     [ContextMenu("Setup Scroll View")]
     public void Setup()
     {
+        EnsurePadding();
+
         // ScrollRect
         scrollRect = GetComponent<ScrollRect>();
         if (scrollRect == null)

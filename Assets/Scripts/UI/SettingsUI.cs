@@ -319,18 +319,6 @@ public class SettingsUI : MonoBehaviour
         ToggleInvertY?.onValueChanged.AddListener(v =>
             SettingsManager.Instance?.SetInvertY(v));
 
-        // Subtitle — langsung apply ke DialogManager juga
-        ToggleSubtitles?.onValueChanged.AddListener(v => {
-            SettingsManager.Instance?.SetSubtitles(v);
-            // Kalau sedang tidak dialog, sembunyikan subtitle panel seketika
-            if (!v && DialogManager.Instance != null &&
-                !DialogManager.Instance.IsDialogActive)
-            {
-                if (DialogManager.Instance.SubtitlePanel != null)
-                    DialogManager.Instance.SubtitlePanel.alpha = 0f;
-            }
-        });
-
         // Language — apply langsung
         DropdownLanguage?.onValueChanged.AddListener(v => {
             int idx = Mathf.Clamp(v, 0, LANG_OPTIONS.Length - 1);
